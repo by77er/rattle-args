@@ -8,8 +8,13 @@ use crate::bytes;
 use crate::shape::Stop;
 use crate::table::{Named, Opt, Problem, Table, Takes};
 
+/// Text that a terminal can show: with no control characters, which could do anything there.
 fn lossy(text: &[u8]) -> String {
-    String::from_utf8_lossy(text).into_owned()
+    let mut out = String::new();
+    for letter in String::from_utf8_lossy(text).chars() {
+        out.push(if letter.is_control() { '\u{FFFD}' } else { letter });
+    }
+    out
 }
 
 /// Documentation on one line.
@@ -93,7 +98,7 @@ fn suggest(out: &mut String, before: &str, name: &[u8]) {
     out.push_str("; did you mean '");
     out.push_str(before);
     out.push_str(&lossy(name));
-    out.push('\'');
+    out.push_str("'?");
 }
 
 fn suggest_option(out: &mut String, table: &Table, name: &[u8]) {
@@ -119,7 +124,7 @@ fn suggest_command(out: &mut String, table: &Table, name: &[u8]) {
     }
 }
 
-/// An argument as people can read it: in quotes if it has spaces or nothing at all, and with no control characters.
+/// An argument as people can read it: in quotes if it has spaces or nothing at all.
 fn shown(arg: &[u8]) -> String {
     let mut text = String::new();
     let mut plain = arg.len() > 0;
@@ -127,7 +132,7 @@ fn shown(arg: &[u8]) -> String {
         if letter == ' ' {
             plain = false;
         }
-        text.push(if letter.is_control() { '\u{FFFD}' } else { letter });
+        text.push(letter);
     }
     if plain {
         text
@@ -206,11 +211,7 @@ fn explain(problem: Problem, table: &Table, args: &[OsString]) -> (String, Optio
         }
         Problem::UnknownLetter { at, letter } => {
             out.push_str("there is no option '-");
-            if letter < 128 {
-                out.push(char::from(letter));
-            } else {
-                out.push('\u{FFFD}');
-            }
+            out.push_str(&lossy(&[letter]));
             out.push('\'');
             Some(at)
         }

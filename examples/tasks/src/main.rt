@@ -1,0 +1,56 @@
+//! A list of tasks that forgets everything. An example of subcommands.
+#![targets("x86_64-linux")]
+
+use args::{Args, Commands};
+use std::path::PathBuf;
+
+#[derive(Drop, Args)]
+/// Keeps a list of tasks.
+#[command(version = "0.1")]
+pub struct Options {
+    /// The file with the tasks
+    #[arg(short, default = "tasks.txt")]
+    pub file: PathBuf,
+
+    #[arg(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Drop, Commands)]
+pub enum Command {
+    /// Add a task
+    Add(Add),
+    /// Mark a task as done
+    #[command(name = "done")]
+    Finish(Finish),
+    /// Show all tasks
+    List,
+}
+
+#[derive(Drop, Args)]
+pub struct Add {
+    /// How soon, from 0 to 255
+    #[arg(short, default = "10")]
+    pub priority: u8,
+
+    /// What to do
+    #[arg(positional)]
+    pub text: String,
+}
+
+#[derive(Drop, Args)]
+pub struct Finish {
+    /// The task's number, which may be negative to count from the end
+    #[arg(short)]
+    pub number: i64,
+}
+
+#[unconfined]
+fn main() {
+    let options: Options = args::parse();
+    match &options.command {
+        Command::Add(add) => println!("{:?}: add {:?} at {}", options.file, add.text, add.priority),
+        Command::Finish(finish) => println!("{:?}: {} is done", options.file, finish.number),
+        Command::List => println!("{:?}: nothing to do", options.file),
+    }
+}

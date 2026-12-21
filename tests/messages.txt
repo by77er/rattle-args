@@ -1,0 +1,420 @@
+$ copy --help
+Copies files into a folder.
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+
+Arguments:
+  <FOLDER>  The folder to copy into
+  <FILE>    The files to copy
+
+Options:
+  -v, --verbose          Say what happens
+  -n, --dry-run          Only say what would happen
+  -j, --jobs <N>         How many files to copy at once [default: 4]
+  -s, --skip <ENDING>    Leave out the files that end like this; can be given many times
+      --existing <WHAT>  What to do with files that are there already: skip, replace or ask [default: ask]
+      --log <LOG>        Where to write a log
+  -h, --help             Shows this help
+  -V, --version          Shows the version
+[0]
+
+$ copy -h --nonsense
+Copies files into a folder.
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+
+Arguments:
+  <FOLDER>  The folder to copy into
+  <FILE>    The files to copy
+
+Options:
+  -v, --verbose          Say what happens
+  -n, --dry-run          Only say what would happen
+  -j, --jobs <N>         How many files to copy at once [default: 4]
+  -s, --skip <ENDING>    Leave out the files that end like this; can be given many times
+      --existing <WHAT>  What to do with files that are there already: skip, replace or ask [default: ask]
+      --log <LOG>        Where to write a log
+  -h, --help             Shows this help
+  -V, --version          Shows the version
+[0]
+
+$ copy --version
+copy 1.0
+[0]
+
+$ copy -V
+copy 1.0
+[0]
+
+$ copy out
+copying 0 files to "out", 4 at once
+[0]
+
+$ copy -vj 8 --skip .o -s .a out a b
+copying 2 files to "out", 8 at once
+skipping [".o", ".a"], log None, dry run: false
+files that are there already: Ask
+  "a"
+  "b"
+[0]
+
+$ copy -vnj8 --log=/tmp/log --existing=skip -- out -a --b
+copying 2 files to "out", 8 at once
+skipping [], log Some("/tmp/log"), dry run: true
+files that are there already: Skip
+  "-a"
+  "--b"
+[0]
+
+$ copy
+error: '<FOLDER>' has to be given
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy -j
+error: '--jobs' needs a value
+
+  copy -j
+       ^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --jobs
+error: '--jobs' needs a value
+
+  copy --jobs
+       ^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --jobs --verbose out
+error: '--jobs' needs a value
+
+  copy --jobs --verbose out
+       ^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --job=4 out
+error: there is no option '--job'; did you mean '--jobs'?
+
+  copy --job=4 out
+       ^^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --jbos=4 out
+error: there is no option '--jbos'; did you mean '--jobs'?
+
+  copy --jbos=4 out
+       ^^^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --hlep
+error: there is no option '--hlep'; did you mean '--help'?
+
+  copy --hlep
+       ^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy -j many out
+error: this isn't a good value for '--jobs'
+
+  copy -j many out
+          ^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy -j 4294967296 out
+error: this isn't a good value for '--jobs'
+
+  copy -j 4294967296 out
+          ^^^^^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy -vx out
+error: there is no option '-x'
+
+  copy -vx out
+       ^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --verbose=yes out
+error: '--verbose' takes no value
+
+  copy --verbose=yes out
+       ^^^^^^^^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy -v out -v
+error: '--verbose' can be given only once
+
+  copy -v out -v
+              ^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --existing=maybe out
+error: this isn't a good value for '--existing'
+
+  copy --existing=maybe out
+       ^^^^^^^^^^^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --existing maybe
+error: this isn't a good value for '--existing'
+
+  copy --existing maybe
+                  ^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy -\udcff out
+error: there is no option '-�'
+
+  copy -� out
+       ^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --\udcff out
+error: there is no option '--�'
+
+  copy --� out
+       ^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy --skip \udcff out
+error: this isn't a good value for '--skip'
+
+  copy --skip � out
+              ^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ copy \udcff \udcfe -v
+copying 1 files to "\xFF", 4 at once
+skipping [], log None, dry run: false
+files that are there already: Ask
+  "\xFE"
+[0]
+
+$ copy \x1b[31m --\x1b[31m
+error: there is no option '--[31m'
+
+  copy �[31m --�[31m
+             ^^^^^^^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
+For more, try '--help'.
+[2]
+
+$ tasks
+error: a subcommand has to be given
+
+Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+[2]
+
+$ tasks --help
+Keeps a list of tasks.
+
+Usage: tasks [OPTIONS] <COMMAND>
+
+Commands:
+  add   Add a task
+  done  Mark a task as done
+  list  Show all tasks
+
+Options:
+  -f, --file <FILE>  The file with the tasks [default: tasks.txt]
+  -h, --help         Shows this help
+  -V, --version      Shows the version
+[0]
+
+$ tasks -V
+tasks 0.1
+[0]
+
+$ tasks add --help
+Add a task
+
+Usage: tasks add [OPTIONS] <TEXT>
+
+Arguments:
+  <TEXT>  What to do
+
+Options:
+  -p, --priority <PRIORITY>  How soon, from 0 to 255 [default: 10]
+  -h, --help                 Shows this help
+[0]
+
+$ tasks list --help
+Show all tasks
+
+Usage: tasks list [OPTIONS]
+
+Options:
+  -h, --help  Shows this help
+[0]
+
+$ tasks list --version
+error: there is no option '--version'
+
+  tasks list --version
+             ^^^^^^^^^
+
+Usage: tasks list [OPTIONS]
+For more, try '--help'.
+[2]
+
+$ tasks add hello
+"tasks.txt": add "hello" at 10
+[0]
+
+$ tasks -f x done -n=-3
+"x": -3 is done
+[0]
+
+$ tasks -f x done -n -3
+error: '--number' needs a value
+
+  tasks -f x done -n -3
+                  ^^
+
+Usage: tasks done [OPTIONS] --number <NUMBER>
+For more, try '--help'.
+[2]
+
+$ tasks lst
+error: there is no subcommand 'lst'; did you mean 'list'?
+
+  tasks lst
+        ^^^
+
+Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+[2]
+
+$ tasks help
+error: there is no subcommand 'help'
+
+  tasks help
+        ^^^^
+
+Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+[2]
+
+$ tasks -- list
+error: nothing more was expected here
+
+  tasks -- list
+           ^^^^
+
+Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+[2]
+
+$ tasks list extra
+error: nothing more was expected here
+
+  tasks list extra
+             ^^^^^
+
+Usage: tasks list [OPTIONS]
+For more, try '--help'.
+[2]
+
+$ tasks done
+error: '--number' has to be given
+
+Usage: tasks done [OPTIONS] --number <NUMBER>
+For more, try '--help'.
+[2]
+
+$ tasks add -p 1 -p 2 x
+error: '--priority' can be given only once
+
+  tasks add -p 1 -p 2 x
+                    ^
+
+Usage: tasks add [OPTIONS] <TEXT>
+For more, try '--help'.
+[2]
+
+$ tasks add -p 256 x
+error: this isn't a good value for '--priority'
+
+  tasks add -p 256 x
+               ^^^
+
+Usage: tasks add [OPTIONS] <TEXT>
+For more, try '--help'.
+[2]
+
+$ tasks add
+error: '<TEXT>' has to be given
+
+Usage: tasks add [OPTIONS] <TEXT>
+For more, try '--help'.
+[2]
+
+$ tasks add one two
+error: nothing more was expected here
+
+  tasks add one two
+                ^^^
+
+Usage: tasks add [OPTIONS] <TEXT>
+For more, try '--help'.
+[2]
+
+$ tasks --file add
+error: a subcommand has to be given
+
+Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+[2]
+

@@ -1,0 +1,32 @@
+mod Returns ⦃this_target : ThisTarget⦄ where
+from Rattle.again.crate.impls use command_is, options_are, words_are
+from Rattle.again.crate.needs use again-returns-goal
+from Rattle.again.types use Add, Command, Options, Show, Words
+from Rattle.args.specs.Bytes use equals_sign, same
+from Rattle.args.specs.Grammar use find_command, find_long, find_short
+from Rattle.args.specs.Lemmas.OfValues use natural_sound, text_sound
+from Rattle.args.specs.Tables use good_commands, good_defaults, good_options, none_later
+from RattleGenerated.Prelude use ThisTarget, ◌≡◌
+from std.Path use refl
+
+-- A struct is told by its fields, and an enum by its variant and that one's.
+options_same : (self : Options) (fields : _) (other : Options) → options_are self fields → options_are other fields → other ≡ self
+options_same _ _ _ one another = grind only (one, another)
+
+words_same : (self : Words) (fields : _) (other : Words) → words_are self fields → words_are other fields → other ≡ self
+words_same _ _ _ one another = grind only (one, another)
+
+command_same : (self : Command) (cases : _) (other : Command) → command_is self cases → command_is other cases → other ≡ self
+command_same (Add _) _ (Add _) one another = grind only (one, another)
+command_same (Add _) _ Show one another = grind only (one, another)
+command_same Show _ (Add _) one another = grind only (one, another)
+command_same Show _ Show _ _ = refl
+
+-- One entry for each field, and for each variant whether its own table is good, its fields, and that it is told by them.
+pub again-returns {𝓁} : again-returns-goal {𝓁}
+unfolding good_commands good_defaults good_options same equals_sign none_later find_long find_short find_command
+again-returns known =
+    known.there_and_back.ensures.value (refl,
+      (tt, (natural_sound 255, (text_sound, (command_same,
+        ((refl, (text_sound, tt), words_same), ((refl, tt, λ _ _ _ _ _. refl), tt)))))),
+      options_same)

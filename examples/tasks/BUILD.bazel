@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "tasks",
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//args",
+        "@rattle//library/std",
+    ],
+)

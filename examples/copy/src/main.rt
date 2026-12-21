@@ -1,0 +1,81 @@
+//! Copies files, or says what it would copy. An example of plain options.
+#![targets("x86_64-linux")]
+
+use args::{Args, Value};
+use std::path::PathBuf;
+
+#[derive(Drop, Args)]
+/// Copies files into a folder.
+#[command(version = "1.0")]
+pub struct Options {
+    /// Say what happens
+    #[arg(short)]
+    pub verbose: bool,
+
+    /// Only say what would happen
+    #[arg(short = 'n')]
+    pub dry_run: bool,
+
+    /// How many files to copy at once
+    #[arg(short, default = "4", value_name = "N")]
+    pub jobs: u32,
+
+    /// Leave out the files that end like this; can be given many times
+    #[arg(long = "skip", short, value_name = "ENDING")]
+    pub skipped: Vec<String>,
+
+    /// What to do with files that are there already: skip, replace or ask
+    #[arg(default = "ask", value_name = "WHAT")]
+    pub existing: Existing,
+
+    /// Where to write a log
+    pub log: Option<PathBuf>,
+
+    /// The folder to copy into
+    #[arg(positional, value_name = "FOLDER")]
+    pub to: PathBuf,
+
+    /// The files to copy
+    #[arg(positional, value_name = "FILE")]
+    pub files: Vec<PathBuf>,
+}
+
+/// A type of the program's own. It has to say how it is read and written.
+#[derive(Drop, Debug)]
+pub enum Existing {
+    Skip,
+    Replace,
+    Ask,
+}
+
+impl Value for Existing {
+    fn read(text: &[u8]) -> Option<Existing> {
+        match text {
+            b"skip" => Some(Existing::Skip),
+            b"replace" => Some(Existing::Replace),
+            b"ask" => Some(Existing::Ask),
+            _ => None,
+        }
+    }
+
+    fn show(self) -> Vec<u8> {
+        match self {
+            Existing::Skip => b"skip".to_vec(),
+            Existing::Replace => b"replace".to_vec(),
+            Existing::Ask => b"ask".to_vec(),
+        }
+    }
+}
+
+#[unconfined]
+fn main() {
+    let options: Options = args::parse();
+    println!("copying {} files to {:?}, {} at once", options.files.len(), options.to, options.jobs);
+    if options.verbose {
+        println!("skipping {:?}, log {:?}, dry run: {}", options.skipped, options.log, options.dry_run);
+        println!("files that are there already: {:?}", options.existing);
+        for file in &options.files {
+            println!("  {:?}", file);
+        }
+    }
+}

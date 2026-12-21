@@ -1,0 +1,40 @@
+//! Options with the round trip proved for them: writing them as arguments and reading those gives the same options.
+//!
+//! A derive can't write contracts, so `specs/Impls.antt` says here what the derived functions do. That is one line for each
+//! struct or enum and each direction, and `proofs/` has a few more. A program that only wants its arguments needs neither.
+#![targets("x86_64-linux")]
+#![total]
+#![never_panics]
+
+use args::shape::Stop;
+use args::{Args, Commands};
+
+#[derive(Drop, Args)]
+pub struct Options {
+    #[arg(short)]
+    pub verbose: bool,
+    #[arg(short, default = "4")]
+    pub jobs: u8,
+    pub name: Option<String>,
+    #[arg(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Drop, Commands)]
+pub enum Command {
+    Add(Words),
+    Show,
+}
+
+#[derive(Drop, Args)]
+pub struct Words {
+    #[arg(positional)]
+    pub words: Vec<String>,
+}
+
+/// Writes the options as arguments and reads those.
+pub fn again(options: Options) -> Result<Options, Stop>
+    ensures { result ≡ Ok options }
+{
+    args::there_and_back(options)
+}

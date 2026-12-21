@@ -1,0 +1,193 @@
+//! Reads lists of arguments, and writes what they mean. ../clap does the same with clap.
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+use args::table::Problem;
+use args::{Args, Commands};
+use std::ffi::OsString;
+use std::io::Read;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::PathBuf;
+
+#[derive(Drop, Args)]
+pub struct Plain {
+    #[arg(short)]
+    pub verbose: bool,
+    #[arg(short, long = "dry-run")]
+    pub noop: bool,
+    #[arg(short, default = "4")]
+    pub jobs: u8,
+    #[arg(short)]
+    pub level: Option<i32>,
+    #[arg(short, long = "skip")]
+    pub skip: Vec<String>,
+    #[arg(short, long = "out")]
+    pub out: PathBuf,
+    #[arg(positional)]
+    pub first: u16,
+    #[arg(positional)]
+    pub rest: Vec<OsString>,
+}
+
+#[derive(Drop, Args)]
+pub struct Nested {
+    #[arg(short)]
+    pub verbose: bool,
+    #[arg(short)]
+    pub name: Option<String>,
+    #[arg(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Drop, Commands)]
+pub enum Command {
+    Add(Add),
+    #[command(name = "take-away")]
+    Remove(Remove),
+    List,
+}
+
+#[derive(Drop, Args)]
+pub struct Add {
+    #[arg(short)]
+    pub verbose: bool,
+    #[arg(positional, default = "7")]
+    pub number: i8,
+}
+
+#[derive(Drop, Args)]
+pub struct Remove {
+    #[arg(short)]
+    pub force: bool,
+    #[arg(subcommand)]
+    pub inner: Option<Inner>,
+}
+
+#[derive(Drop, Commands)]
+pub enum Inner {
+    One,
+    Two(Add),
+}
+
+fn kind(problem: Problem) -> &'static str {
+    match problem {
+        Problem::Help => "help",
+        Problem::Version => "version",
+        Problem::UnknownOption { .. } | Problem::UnknownLetter { .. } | Problem::Unexpected { .. } => "unknown",
+        Problem::UnwantedValue { .. } => "unwanted",
+        Problem::MissingValue { .. } => "no value",
+        Problem::UnknownCommand { .. } => "unknown command",
+        Problem::Repeated { .. } => "repeated",
+        Problem::BadValue { .. } => "bad value",
+        Problem::Missing { .. } => "missing",
+        Problem::MissingCommand => "missing command",
+        Problem::BadDefault { .. } | Problem::BadTable => "BAD PROGRAM",
+    }
+}
+
+/// What was read, after checking that writing it as arguments and reading those gives the same.
+fn plain(args: Vec<OsString>) -> String {
+    match args::parse_from::<Plain>(&args) {
+        Ok(it) => {
+            let text = show_plain(&it);
+            match args::there_and_back(it) {
+                Ok(again) if show_plain(&again) == text => text,
+                _ => String::from("NOT THE SAME AGAIN"),
+            }
+        }
+        Err(stop) => {
+            if args::message(&stop, "reader", &args).is_empty() { String::from("NO MESSAGE") } else { format!("error: {}", kind(stop.problem)) }
+        }
+    }
+}
+
+fn nested(args: Vec<OsString>) -> String {
+    match args::parse_from::<Nested>(&args) {
+        Ok(it) => {
+            let text = show_nested(&it);
+            match args::there_and_back(it) {
+                Ok(again) if show_nested(&again) == text => text,
+                _ => String::from("NOT THE SAME AGAIN"),
+            }
+        }
+        Err(stop) => {
+            if args::message(&stop, "reader", &args).is_empty() { String::from("NO MESSAGE") } else { format!("error: {}", kind(stop.problem)) }
+        }
+    }
+}
+
+fn hex(out: &mut String, bytes: &[u8]) {
+    out.push_str(" x");
+    for byte in bytes {
+        out.push_str(&format!("{:02x}", byte));
+    }
+}
+
+fn show_plain(it: &Plain) -> String {
+    let mut out = format!("plain {} {} {} {:?}", it.verbose, it.noop, it.jobs, it.level);
+    for skip in &it.skip {
+        hex(&mut out, skip.as_bytes());
+    }
+    out.push_str(" out");
+    hex(&mut out, it.out.as_os_str().as_bytes());
+    out.push_str(&format!(" {}", it.first));
+    for rest in &it.rest {
+        hex(&mut out, rest.as_os_str().as_bytes());
+    }
+    out
+}
+
+fn show_nested(it: &Nested) -> String {
+    let mut out = format!("nested {}", it.verbose);
+    if let Some(name) = &it.name {
+        hex(&mut out, name.as_bytes());
+    }
+    match &it.command {
+        Command::Add(add) => out.push_str(&format!(" add {} {}", add.verbose, add.number)),
+        Command::Remove(remove) => {
+            out.push_str(&format!(" remove {}", remove.force));
+            match &remove.inner {
+                None => {}
+                Some(Inner::One) => out.push_str(" one"),
+                Some(Inner::Two(add)) => out.push_str(&format!(" two {} {}", add.verbose, add.number)),
+            }
+        }
+        Command::List => out.push_str(" list"),
+    }
+    out
+}
+
+fn digit(byte: u8) -> u8 {
+    if byte >= b'a' { byte.wrapping_sub(b'a').wrapping_add(10) } else { byte.wrapping_sub(b'0') }
+}
+
+/// A line is P or N, and then for each argument a space and its bytes in hexadecimal.
+fn arguments(line: &[u8]) -> Vec<OsString> {
+    let mut args = Vec::new();
+    let mut at = 1;
+    while at < line.len() {
+        at += 1;
+        let mut arg = Vec::new();
+        while at + 1 < line.len() && line[at] != b' ' {
+            arg.push(digit(line[at]).wrapping_mul(16).wrapping_add(digit(line[at + 1])));
+            at += 2;
+        }
+        args.push(OsString::from_vec(arg));
+    }
+    args
+}
+
+fn main() {
+    let mut input = Vec::new();
+    std::io::stdin().read_to_end(&mut input).unwrap();
+    for line in input.split(|byte| *byte == b'\n') {
+        if line.len() > 0 {
+            let args = arguments(line);
+            if line[0] == b'P' {
+                println!("{}", plain(args));
+            } else {
+                println!("{}", nested(args));
+            }
+        }
+    }
+}

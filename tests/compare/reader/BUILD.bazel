@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "reader",
+    const_eval = True,
+    proved = False,
+    deps = [
+        "//args",
+        "@rattle//library/std",
+    ],
+)

@@ -1,0 +1,34 @@
+-- What the derived functions do: a struct is its fields, and an enum is its variants.
+from Rattle.again.types use Add, Command, Options, Show, Words
+from Rattle.args.types use Later, This, shape-Case, shape-NoCase
+from RattleGenerated.Prelude use Option, ⊤, ℕ, ◌≡◌
+from std.Bool use Bool
+from std.List use List
+
+abbrev pub options_are : Options → Bool × (ℕ × (Option (List ℕ) × Command)) → Type 0
+options_are it fields = fields ≡ (it.verbose, (it.jobs, (it.name, it.command)))
+
+abbrev pub impl-crate-Args-for-Options-splits : Options → Bool × (ℕ × (Option (List ℕ) × Command)) → Type 0
+impl-crate-Args-for-Options-splits = options_are
+
+abbrev pub impl-crate-Args-for-Options-joins : Bool × (ℕ × (Option (List ℕ) × Command)) → Options → Type 0
+impl-crate-Args-for-Options-joins fields it = options_are it fields
+
+abbrev pub words_are : Words → List (List ℕ) × ⊤ → Type 0
+words_are it fields = fields ≡ (it.words, tt)
+
+abbrev pub impl-crate-Args-for-Words-splits : Words → List (List ℕ) × ⊤ → Type 0
+impl-crate-Args-for-Words-splits = words_are
+
+abbrev pub impl-crate-Args-for-Words-joins : List (List ℕ) × ⊤ → Words → Type 0
+impl-crate-Args-for-Words-joins fields it = words_are it fields
+
+abbrev pub command_is : Command → shape-Case Words (shape-Case ⊤ shape-NoCase) → Type 0
+command_is (Add it) cases = cases ≡ This it
+command_is Show cases = cases ≡ Later (This tt)
+
+abbrev pub impl-crate-Commands-for-Command-splits : Command → shape-Case Words (shape-Case ⊤ shape-NoCase) → Type 0
+impl-crate-Commands-for-Command-splits = command_is
+
+abbrev pub impl-crate-Commands-for-Command-joins : shape-Case Words (shape-Case ⊤ shape-NoCase) → Command → Type 0
+impl-crate-Commands-for-Command-joins cases it = command_is it cases

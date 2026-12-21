@@ -1,0 +1,129 @@
+# rattle-args
+
+A command-line argument parser for [Rattle](https://github.com/anthropics/rattle), with proofs. You describe the options as a
+struct and the subcommands as an enum, much as with Rust's `clap`.
+
+```rust
+use args::{Args, Commands};
+use std::path::PathBuf;
+
+#[derive(Drop, Args)]
+/// Keeps a list of tasks.
+#[command(version = "0.1")]
+pub struct Options {
+    /// The file with the tasks
+    #[arg(short, default = "tasks.txt")]
+    pub file: PathBuf,
+
+    #[arg(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Drop, Commands)]
+pub enum Command {
+    /// Add a task
+    Add(Add),
+    /// Show all tasks
+    List,
+}
+
+#[derive(Drop, Args)]
+pub struct Add {
+    /// How soon, from 0 to 255
+    #[arg(short, default = "10")]
+    pub priority: u8,
+
+    /// What to do
+    #[arg(positional)]
+    pub text: String,
+}
+
+#[unconfined]
+fn main() {
+    let options: Options = args::parse();
+    // ...
+}
+```
+
+```
+$ tasks lst
+error: there is no subcommand 'lst'; did you mean 'list'?
+
+  tasks lst
+        ^^^
+
+Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+```
+
+A program needs no proofs of its own, only `const_eval = True` in its Bazel rule. The examples are [`copy`](examples/copy/src/main.rt)
+with plain options, [`tasks`](examples/tasks/src/main.rt) with subcommands, and [`again`](examples/again/src/lib.rt), which has the
+round trip proved for its own struct.
+
+## Describing options
+
+| Field | Option |
+|---|---|
+| `bool` | A flag. |
+| `T` | A value that has to be given, unless it has a default. |
+| `Option<T>` | A value that may be left out. |
+| `Vec<T>` | Any number of values, in order. |
+
+`T` is `String`, `OsString`, `PathBuf`, an integer type up to 64 bits, or a type of yours with `impl Value`. An `OsString` or a
+`PathBuf` takes any bytes, and a `String` only UTF-8.
+
+`#[arg(..)]` takes `short`, `short = 'j'`, `long = "jobs"`, `default = "4"`, `value_name = "N"`, `positional` and `subcommand`.
+`#[command(..)]` takes `version` and `about` on a struct, and `name` on a variant. Doc comments are the help. A derive can't see
+what is above itself, so a struct's own doc comment goes below its `#[derive(..)]`, or into `about`.
+
+## Reading arguments
+
+`--name value`, `--name=value`, `-n value`, `-nvalue`, `-n=value` and `-abc` all work. After `--`, everything is positional.
+These rules are easy to miss:
+
+- A value that starts with `-` has to be attached, as in `--number=-3`. A lone `-` is an ordinary value.
+- A flag or a single value that is given twice is an error.
+- `--help` and `--version` end the reading at once, so what comes after them isn't looked at. An error before them comes first.
+- A struct has either positional arguments or subcommands. The first bare word is the subcommand, and it gets all that follows.
+- Only the last positional argument can be an `Option` or a `Vec`.
+
+## What is proved
+
+[`specs/Lines.antt`](args/specs/Lines.antt) has the grammar as a short list of rules. [`src/scan.rt`](args/src/scan.rt) states the
+theorems about it, and [`src/shape.rt`](args/src/shape.rt) the round trip.
+
+| Claim | |
+|---|---|
+| Reading arguments never panics and always ends, whatever they are. So does writing the messages. | Proved, but a type's own `impl Value` answers for itself. `parse` does IO and exits, so it is only proved not to panic |
+| The reader accepts exactly the grammar's command lines, and gives what the grammar says. | Proved |
+| Which error comes for any other line. | Proved equal to [`specs/Grammar.antt`](args/specs/Grammar.antt), a function that reads the line from left to right |
+| Each argument gives a value or a flag, names the option that the next one is for, is the `--`, or belongs to the subcommand. Otherwise there is an error. | Proved, up to a `--help` or `--version` |
+| No value goes to an option that isn't in the table, and each field gets all that was given for it or reports an error. | Proved |
+| An error points at an argument that is there. | Proved |
+| Options written as arguments and read again are the same. | Proved for any struct whose derived functions are what they should be. See below |
+| Two options with one name, or any other description that makes no sense, stop the compiler. | Proved for the check. That the derives run it is tested |
+| A table that makes no sense is an error before any argument is read. | Proved. It is for tables written by hand |
+| `parse()` leaves out only the first argument, the program's name. | Proved for the function that collects them, not for `parse` as a whole |
+| The derives turn the struct into the right table and back. | Tested, and proved in `examples/again` for its own structs |
+| The words and the layout of help and errors. | Tested |
+
+**The round trip has a condition.** A derive in Rattle can't write contracts. So the theorem for a derived struct asks what its two
+derived functions do, which are the ones that take it apart and put it together. A program that wants the theorem says so in
+`specs/Impls.antt`, and the compiler then checks it against the derived code. `examples/again` does this in about 60 lines. Without
+them everything else in the table still holds. A type with its own `impl Value` also has to state and prove that it reads what it writes.
+
+`tests/all.sh` checks the proofs, the messages of the examples, and 200,000 random command lines against `clap`. The two agree on
+which lines are right and on what those mean, with one exception: `clap` refuses an empty path. If a line has several mistakes,
+the two may report different ones. `tests/mutations.py` breaks the code in 32 ways and checks that a proof refuses each one, and
+breaks a program's options in 16 ways that the compiler has to refuse.
+
+## What isn't here
+
+- Struct variants in an enum of subcommands. Give the variant a struct of its own.
+- Counted flags like `-vvv`, options that exclude or need each other, and options that a subcommand shares with its parent.
+- Abbreviated names, aliases, and `--no-name` for a flag.
+- More than about 60 options in one struct, since Rattle limits the size of a constant.
+- Colors, shell completion, environment variables and config files.
+
+The compiler doesn't show the text of a panic in a constant. It does show the function that it was in, so a refused program has an
+error such as "called from `args::check::two_options_have_the_same_long_name`".
