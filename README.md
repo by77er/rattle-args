@@ -3,6 +3,8 @@
 A command-line argument parser for [Rattle](https://github.com/anthropics/rattle), with proofs. You describe the options as a
 struct and the subcommands as an enum, much as with Rust's `clap`.
 
+This is a research project. It is unofficial, isn't affiliated with Anthropic, and isn't meant for production.
+
 ```rust
 use args::{Args, Commands};
 use std::path::PathBuf;
@@ -99,6 +101,20 @@ These rules are easy to miss:
 - A struct has either positional arguments or subcommands. The first bare word is the subcommand, and it gets all that follows.
 - Only the last positional argument can be an `Option`, a `Vec` or a `NonEmpty`.
 
+## Building
+
+It needs a checkout of Rattle at commit `3237c1496` of `anthropics/rattle`, built as its README says, at `../ext/rattle/rattle`
+beside this folder. Another place can be given with `--override_module=rattle=/path/to/rattle/rattle`.
+
+```
+bazel build //...          # the library, its proofs, the examples and the program for the comparison
+tests/all.sh               # the proofs, the examples' messages, and random command lines against clap
+tests/mutations.py         # broken versions that the proofs and the compiler have to refuse
+```
+
+There are no Bazel test targets, so `bazel test //...` has nothing to run; the tests are the scripts above. The comparison in
+`tests/compare` builds its `clap` side with Cargo, which fetches `clap` from crates.io.
+
 ## What is proved
 
 [`specs/Lines.antt`](args/specs/Lines.antt) has the grammar as a short list of rules. [`src/scan.rt`](args/src/scan.rt) states the
@@ -141,3 +157,7 @@ breaks a program's options in 16 ways that the compiler has to refuse.
 
 The compiler doesn't show the text of a panic in a constant. It does show the function that it was in, so a refused program has an
 error such as "called from `args::check::two_options_have_the_same_long_name`".
+
+## Licence
+
+Apache-2.0, like Rattle. See [LICENSE](LICENSE). Nothing here is copied from `clap`, which is used only in `tests/compare`.
