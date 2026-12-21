@@ -1,0 +1,40 @@
+-- The theorems that public functions carry.
+from RattleGenerated.Prelude use ThisTarget
+mod Theorems {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.args.crate.needs {𝓁} use
+    scan-scan-returns-clause-all_used-goal, scan-scan-returns-clause-in_table-goal, scan-scan-returns-clause-points-goal,
+    scan-scan-returns-clause-rules-goal, shape-there_and_back-returns-goal
+from Rattle.args.specs.Lemmas.OfCommands use level_back
+from Rattle.args.specs.Lemmas.OfLines use all_used_holds, in_table_holds, points_hold, rules_hold
+from Rattle.std.contracts use ffi-os_string-OsString-read-Hidden
+from native.List use drop
+from std.Path use refl
+
+pub scan-scan-returns-clause-rules : scan-scan-returns-clause-rules-goal
+scan-scan-returns-clause-rules known =
+    rules_hold known.args.table.now known.args.from (drop known.args.from known.args.args.now) known.scan_all.result
+      known.scan_all.ensures.value
+
+pub scan-scan-returns-clause-all_used : scan-scan-returns-clause-all_used-goal
+scan-scan-returns-clause-all_used known =
+    all_used_holds known.args.table.now known.args.from (drop known.args.from known.args.args.now) known.scan_all.result
+      known.scan_all.ensures.value
+
+pub scan-scan-returns-clause-in_table : scan-scan-returns-clause-in_table-goal
+scan-scan-returns-clause-in_table known =
+    in_table_holds known.args.table.now known.args.from (drop known.args.from known.args.args.now) known.scan_all.result
+      known.scan_all.ensures.value
+
+pub scan-scan-returns-clause-points : scan-scan-returns-clause-points-goal
+scan-scan-returns-clause-points known =
+    points_hold known.args.table.now known.args.from (drop known.args.from known.args.args.now) known.scan_all.result
+      known.scan_all.ensures.value
+
+pub shape-there_and_back-returns :
+    ⦃the-ffi-os_string-OsString-read : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → shape-there_and_back-returns-goal
+shape-there_and_back-returns generics known sound =
+    let a = generics.A-Args in
+    let fields = generics.A-Fields-Fields in
+    level_back a.TABLE fields.fits_as fields.gathers fields.scatters fields.is_sound fields.back a.splits a.joins sound
+      known.args.options known.write_all-args.result known.write_all-args.result 0 known.read_from.result known.write_all-args.ensures.value refl
+      known.read_from.ensures.value

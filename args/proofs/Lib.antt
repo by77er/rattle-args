@@ -1,3 +1,4 @@
 pub mod Loops
 pub mod Rules
+pub mod Theorems
 pub from Rattle.args.crate.proofs.Rules use ours as default_tactic

@@ -2,6 +2,7 @@ pub mod Bytes
 pub mod Fields
 pub mod Grammar
 pub mod Lemmas
+pub mod Lines
 pub mod Shapes
 pub mod Tables
 pub mod Values

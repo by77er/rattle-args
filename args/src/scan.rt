@@ -1,6 +1,8 @@
 //! Reads arguments by a table, with no regard to what their values mean.
 
 ghost { use Rattle.args.specs.Grammar as grammar };
+ghost { use Rattle.args.specs.Lines as lines };
+ghost { from std.Logic use ◌↔◌ };
 
 use std::ffi::OsString;
 use std::vec::Vec;
@@ -290,8 +292,7 @@ fn bytes_of(arg: &OsString) -> &[u8]
     arg.as_os_str().as_bytes()
 }
 
-/// Reads the arguments from the one at `from` on.
-pub fn scan(table: &Table, args: &[OsString], from: usize) -> Result<Line, Problem>
+fn scan_all(table: &Table, args: &[OsString], from: usize) -> Result<Line, Problem>
     ensures { result ≡ grammar.scan table.now types.Open 0 from [] (drop from args.now) }
 {
     let mut given = Vec::new();
@@ -314,4 +315,30 @@ pub fn scan(table: &Table, args: &[OsString], from: usize) -> Result<Line, Probl
         Mode::Wants { option, at: asked } => Err(Problem::MissingValue { at: asked, option }),
         _ => Ok(Line { given, command: None }),
     }
+}
+
+/// Reads the arguments from the one at `from` on.
+///
+/// `rules` says that this accepts exactly the command lines of the grammar in `specs/Lines.antt`, and what it makes of each.
+/// `all_used` says that no argument is ignored, and `in_table` that no value is given to an option that there isn't.
+/// `points` says that an error points at an argument that there is.
+pub fn scan(table: &Table, args: &[OsString], from: usize) -> Result<Line, Problem>
+    ensures { result ≡ grammar.scan table.now types.Open 0 from [] (drop from args.now) }
+    ensures rules {
+        (line : types.scan-Line)
+        → result ≡ Ok line ↔ lines.Line table.now types.Open 0 from (drop from args.now) line.given line.command
+    }
+    ensures all_used {
+        (line : types.scan-Line) → result ≡ Ok line → lines.AllUsed from (drop from args.now) line.given line.command
+    }
+    ensures in_table {
+        (line : types.scan-Line) → result ≡ Ok line
+        → lines.AllOf (λ one. one.option < length table.now.options.now) line.given
+    }
+    ensures points {
+        (problem : types.table-Problem) → result ≡ Err problem
+        → lines.PointsInside from (from + length (drop from args.now)) problem
+    }
+{
+    scan_all(table, args, from)
 }

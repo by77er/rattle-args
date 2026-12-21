@@ -1,5 +1,5 @@
 -- What a command line means. `scan` reads it from left to right, one argument at a time, and says so for each error too.
--- `Lines.antt` has the same as rules for writing command lines, with no mention of how they are read.
+-- `Lines.antt` has the same as rules for which command lines there are, and what each gives.
 from Prim.Native.Nat use suc, zero
 from Rattle.args.specs.Bytes use dashed, equals_sign, is_empty, same
 from Rattle.args.types use

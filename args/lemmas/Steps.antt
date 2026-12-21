@@ -65,7 +65,7 @@ unfolding find_slot
 find_slot_step option later zero at = refl
 find_slot_step option later (suc slot) at = grind (less_one slot)
 
-slot_bounds : (options : List table-Opt) (slot at option : ℕ) → find_slot options slot at ≡ Some option
+pub slot_bounds : (options : List table-Opt) (slot at option : ℕ) → find_slot options slot at ≡ Some option
     → (at + slot ≤ option) × (option < at + length options)
 unfolding find_slot
 slot_bounds [] slot at option is = grind (is)

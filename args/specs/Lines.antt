@@ -1,0 +1,119 @@
+-- The grammar of command lines, as rules. A line that no rule makes is an error, and `Grammar.scan` says which.
+from Prim.Native.Nat use suc
+from Rattle.args.specs.Bytes use dashed, equals_sign
+from Rattle.args.specs.Grammar use
+    find_command, find_slot, given, is_flag, is_many, long_meaning, short_meaning
+from Rattle.args.types use
+    BadDefault, BadTable, BadValue, Help, Missing, MissingCommand, MissingValue, Names, Open, Repeated, Unexpected,
+    UnknownCommand, UnknownLetter, UnknownOption, UnwantedValue, Version, Wants, Words, scan-Given, scan-Mode, table-Problem,
+    table-Table
+from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤, ◌⊎◌
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- ---- One argument
+
+-- The letters after a single `-`: `Letters table at text gives next` is that `text`, in the `at`th argument, gives this, and
+-- that `next` is what may follow the argument.
+pub data Letters (table : table-Table) (at : ℕ) : List ℕ → List scan-Given → scan-Mode → Type 0 where
+  no_more : Letters table at [] [] Open
+  -- A flag, and then more letters.
+  a_flag : (letter option : ℕ) (later : List ℕ) (gives : List scan-Given) (next : scan-Mode)
+      → short_meaning table letter ≡ Names option → is_flag table.options.now option ≡ true → Letters table at later gives next
+      → Letters table at (letter ∷ later) (given option at [] ∷ gives) next
+  -- An option whose value is the next argument.
+  its_value_next : (letter option : ℕ) → short_meaning table letter ≡ Names option → is_flag table.options.now option ≡ false
+      → Letters table at [ letter ] [] (Wants option at)
+  -- `=` and the value.
+  its_value : (letter option : ℕ) (value : List ℕ) → short_meaning table letter ≡ Names option
+      → is_flag table.options.now option ≡ false → Letters table at (letter ∷ b'=' ∷ value) [ given option at value ] Open
+  -- The value at once.
+  its_value_at_once : (letter option first : ℕ) (value : List ℕ) → short_meaning table letter ≡ Names option
+      → is_flag table.options.now option ≡ false → eqb first b'=' ≡ false
+      → Letters table at (letter ∷ first ∷ value) [ given option at (first ∷ value) ] Open
+
+-- `Argument table slot at text gives next after` is that the `at`th argument may be `text` where any argument may come, that
+-- it gives this, and what may follow it. `slot` positional arguments have been filled before it, and `after` after it.
+pub data Argument (table : table-Table) (slot at : ℕ) : List ℕ → List scan-Given → scan-Mode → ℕ → Type 0 where
+  -- `--name`, a flag.
+  flag : (name : List ℕ) (option : ℕ) → equals_sign name ≡ length name → long_meaning table name ≡ Names option
+      → is_flag table.options.now option ≡ true → Argument table slot at (b'-' ∷ b'-' ∷ name) [ given option at [] ] Open slot
+  -- `--name=value`.
+  with_value : (name value : List ℕ) (option : ℕ) → equals_sign name ≡ length name → long_meaning table name ≡ Names option
+      → is_flag table.options.now option ≡ false
+      → Argument table slot at (b'-' ∷ b'-' ∷ name ++ b'=' ∷ value) [ given option at value ] Open slot
+  -- `--name`, whose value is the next argument.
+  value_next : (name : List ℕ) (option : ℕ) → equals_sign name ≡ length name → long_meaning table name ≡ Names option
+      → is_flag table.options.now option ≡ false → Argument table slot at (b'-' ∷ b'-' ∷ name) [] (Wants option at) slot
+  -- `-abc`.
+  letters : (first : ℕ) (text : List ℕ) (gives : List scan-Given) (next : scan-Mode) → eqb first b'-' ≡ false
+      → Letters table at (first ∷ text) gives next → Argument table slot at (b'-' ∷ first ∷ text) gives next slot
+  -- `--`, after which all are positional.
+  mark : Argument table slot at [ b'-', b'-' ] [] Words slot
+  -- A positional argument. The last may take any number.
+  word : (text : List ℕ) (option : ℕ) → dashed text ≡ false → length table.commands.now ≡ 0
+      → find_slot table.options.now slot 0 ≡ Some option
+      → Argument table slot at text [ given option at text ] Open (cond (is_many table.options.now option) slot (slot + 1))
+
+-- ---- All of them
+
+-- `Line table mode slot at args gives command` is that `args`, the first of which is the `at`th, may follow where `mode` is
+-- what may come next, and that they give this, and this subcommand, with its place.
+pub data Line (table : table-Table) : scan-Mode → (slot at : ℕ) → List (List ℕ) → List scan-Given → Option (ℕ × ℕ) → Type 0 where
+  ends : (slot at : ℕ) → Line table Open slot at [] [] None
+  words_end : (slot at : ℕ) → Line table Words slot at [] [] None
+  argument : (slot at after : ℕ) (text : List ℕ) (later : List (List ℕ)) (gives more : List scan-Given) (next : scan-Mode)
+      (command : Option (ℕ × ℕ)) → Argument table slot at text gives next after → Line table next after (at + 1) later more command
+      → Line table Open slot at (text ∷ later) (gives ++ more) command
+  -- The value that an option waits for. It can't look like an option.
+  value : (slot at option asked : ℕ) (text : List ℕ) (later : List (List ℕ)) (more : List scan-Given)
+      (command : Option (ℕ × ℕ)) → dashed text ≡ false → Line table Open slot (at + 1) later more command
+      → Line table (Wants option asked) slot at (text ∷ later) (given option at text ∷ more) command
+  -- A positional argument after `--`.
+  after_mark : (slot at option : ℕ) (text : List ℕ) (later : List (List ℕ)) (more : List scan-Given)
+      (command : Option (ℕ × ℕ)) → find_slot table.options.now slot 0 ≡ Some option
+      → Line table Words (cond (is_many table.options.now option) slot (slot + 1)) (at + 1) later more command
+      → Line table Words slot at (text ∷ later) (given option at text ∷ more) command
+  -- A subcommand. All that follows is its own.
+  subcommand : (slot at command : ℕ) (text : List ℕ) (own : List (List ℕ)) → dashed text ≡ false
+      → 0 < length table.commands.now → find_command table.commands.now text 0 ≡ Some command
+      → Line table Open slot at (text ∷ own) [] (Some (command, at))
+
+-- ---- No argument is ignored
+
+unfoldable pub AnyOf : (scan-Given → Type 0) → List scan-Given → Type 0
+AnyOf holds [] = ⊥
+AnyOf holds (one ∷ later) = holds one ⊎ AnyOf holds later
+
+unfoldable pub AllOf : (scan-Given → Type 0) → List scan-Given → Type 0
+AllOf holds [] = ⊤
+AllOf holds (one ∷ later) = holds one × AllOf holds later
+
+-- What became of the `at`th argument: something was given in it, or its option has its value in the next one, or it is the
+-- mark `--`, or it is the subcommand or belongs to that.
+abbrev pub IsUsed : List scan-Given → Option (ℕ × ℕ) → (at : ℕ) → (text : List ℕ) → Type 0
+IsUsed gives command at text =
+    AnyOf (λ one. one.at ≡ at) gives
+      ⊎ (AnyOf (λ one. one.at ≡ at + 1) gives
+        ⊎ ((text ≡ [ b'-', b'-' ]) ⊎ ((found place : ℕ) × (command ≡ Some (found, place)) × (place ≤ at))))
+
+abbrev pub AllUsed : (from : ℕ) → List (List ℕ) → List scan-Given → Option (ℕ × ℕ) → Type 0
+AllUsed from args gives command = (n : ℕ) (text : List ℕ) → get_elem? args n ≡ Some text → IsUsed gives command (from + n) text
+
+-- ---- Errors point at an argument that there is
+
+abbrev pub IsIn : (from to : ℕ) → ℕ → Type 0
+IsIn from to at = (from ≤ at) × (at < to)
+
+abbrev pub PointsInside : (from to : ℕ) → table-Problem → Type 0
+PointsInside from to (UnknownOption at) = IsIn from to at
+PointsInside from to (UnknownLetter at _) = IsIn from to at
+PointsInside from to (UnwantedValue at _) = IsIn from to at
+PointsInside from to (MissingValue at _) = IsIn from to at
+PointsInside from to (Unexpected at) = IsIn from to at
+PointsInside from to (UnknownCommand at) = IsIn from to at
+PointsInside from to (Repeated at _) = IsIn from to at
+PointsInside from to (BadValue at _) = IsIn from to at
+PointsInside _ _ _ = ⊤

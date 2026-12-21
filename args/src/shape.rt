@@ -403,3 +403,17 @@ pub fn write_all<A: Args>(options: A) -> Vec<OsString>
 {
     write(&A::TABLE, options.split().scatter(&A::TABLE))
 }
+
+/// Writes options as arguments and reads those: this gives the same options, if the type is sound.
+///
+/// That a type is sound says that its table makes sense and is its own, that `join` undoes `split`, and that whatever `show`
+/// writes for a value in it, `read` reads as that value.
+pub fn there_and_back<A: Args>(options: A) -> Result<A, Stop>
+    ensures {
+        shapes.LevelIsSound A-Args.TABLE A-Fields-Fields.fits_as A-Fields-Fields.is_sound A-Args.splits A-Args.joins
+        → result ≡ Ok options
+    }
+{
+    let args = write_all(options);
+    read_from(&args, 0)
+}

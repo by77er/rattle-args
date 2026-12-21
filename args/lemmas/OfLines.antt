@@ -1,0 +1,622 @@
+-- `scan` gives a line exactly if the rules make it.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Bytes use dashed, equals_sign, is_empty, same
+from Rattle.args.specs.Grammar use
+    attached, bare, find_command, find_long, find_short, find_slot, given, is_flag, is_many, letters, long, long_meaning, meaning_of, open_step, scan,
+    short_meaning, step, word
+from Rattle.args.specs.Lemmas.Bytes use equals_sign-within
+from Rattle.args.specs.Lemmas.OfNames use drop_past, length_past, sign_after, take_name
+from Rattle.args.specs.Lemmas.OfScan use either_way
+from Rattle.args.specs.Lemmas.Steps use slot_bounds
+from Rattle.args.specs.Lines use
+    AllOf, AllUsed, AnyOf, Argument, IsIn, IsUsed, Letters, Line, PointsInside, a_flag, after_mark, argument, ends, flag, its_value,
+    its_value_at_once, its_value_next, mark, no_more, subcommand, value, value_next, with_value, words_end
+from Rattle.args.specs.Lines use letters as spelled_letters
+from Rattle.args.specs.Lines use word as a_word
+from Rattle.args.types use
+    Asks, Enter, Fail, BadDefault, BadTable, BadValue, Help, Missing, MissingCommand, MissingValue, Names, Nobody, On, Open, Repeated, UnknownCommand, UnknownLetter, UnknownOption, Unexpected, UnwantedValue, Version, Wants, Words, scan-Given, scan-Line, scan-Meaning, scan-Mode, scan-Step,
+    table-Opt, table-Problem, table-Table
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤, ◌⊎◌
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, lengths, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌↔◌
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+-- ---- What the rules make is read so
+
+letters_read : (table : table-Table) (slot at : ℕ) (before : List scan-Given) (text : List ℕ) (gives : List scan-Given)
+    (next : scan-Mode) → Letters table at text gives next → letters table slot at before text ≡ On (before ++ gives) next slot
+unfolding letters
+letters_read table slot at before _ _ _ no_more = grind (append-nil before)
+letters_read table slot at before _ _ _ (a_flag letter option later gives next names is rest) =
+    grind (names, is, letters_read table slot at (before ++ [ given option at [] ]) later gives next rest
+      , append_assoc before [ given option at [] ] gives)
+letters_read table slot at before _ _ _ (its_value_next letter option names is) = grind (names, is, append-nil before)
+letters_read table slot at before _ _ _ (its_value letter option text names is) = grind (names, is)
+letters_read table slot at before _ _ _ (its_value_at_once letter option first text names is plain) = grind (names, is, plain)
+
+not_empty : (name : List ℕ) → cond (is_empty name) false (same name []) ≡ false
+unfolding same
+not_empty [] = refl
+not_empty (_ ∷ _) = refl
+
+nameless : (options : List table-Opt) (at : ℕ) → find_long options [] at ≡ None
+unfolding find_long
+nameless [] at = refl
+nameless (option ∷ later) at = grind (not_empty option.long.now, nameless later (suc at))
+
+empty_name : (table : table-Table) (option : ℕ) → long_meaning table [] ≡ Names option → ⊥
+unfolding same
+empty_name table option is = grind (is, nameless table.options.now 0)
+
+argument_read : (table : table-Table) (slot at : ℕ) (text : List ℕ) (gives : List scan-Given) (next : scan-Mode) (after : ℕ)
+    → Argument table slot at text gives next after → open_step table slot at text ≡ On gives next after
+argument_read table slot at _ _ _ _ (flag [] option whole names is) = absurd (empty_name table option names)
+argument_read table slot at _ _ _ _ (flag (first ∷ name) option whole names is) =
+    grind (whole, names, is, take_name (first ∷ name) [], append-nil (first ∷ name))
+argument_read table slot at _ _ _ _ (with_value [] text option whole names is) = absurd (empty_name table option names)
+argument_read table slot at _ _ _ _ (with_value (first ∷ name) text option whole names is) =
+    grind (names, is, take_name (first ∷ name) (b'=' ∷ text), drop_past (first ∷ name) b'=' text
+      , length_past (first ∷ name) b'=' text, sign_after (first ∷ name) text whole)
+argument_read table slot at _ _ _ _ (value_next [] option whole names is) = absurd (empty_name table option names)
+argument_read table slot at _ _ _ _ (value_next (first ∷ name) option whole names is) =
+    grind (whole, names, is, take_name (first ∷ name) [], append-nil (first ∷ name))
+argument_read table slot at _ _ _ _ (spelled_letters first text gives next plain is) =
+    grind (plain, letters_read table slot at [] (first ∷ text) gives next is)
+argument_read table slot at _ _ _ _ mark = refl
+argument_read table slot at _ _ _ _ (a_word [] option plain none found) = grind (none, found)
+argument_read table slot at _ _ _ _ (a_word (_ ∷ []) option plain none found) = grind (none, found)
+argument_read table slot at _ _ _ _ (a_word (_ ∷ _ ∷ _) option plain none found) = grind (plain, none, found)
+
+pub line_read : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (before : List scan-Given) (args : List (List ℕ))
+    (gives : List scan-Given) (command : Option (ℕ × ℕ)) → Line table mode slot at args gives command
+    → scan table mode slot at before args ≡ Ok (record { given = before ++ gives; command = command })
+unfolding scan step
+line_read table _ slot at before _ _ _ (ends _ _) = grind (append-nil before)
+line_read table _ slot at before _ _ _ (words_end _ _) = grind (append-nil before)
+line_read table _ slot at before _ _ _ (argument _ _ after text later gives more next command one rest) =
+    grind (argument_read table slot at text gives next after one, append_assoc before gives more
+      , line_read table next after (at + 1) (before ++ gives) later more command rest)
+line_read table _ slot at before _ _ _ (value _ _ option asked text later more command plain rest) =
+    grind (plain, append_assoc before [ given option at text ] more
+      , line_read table Open slot (at + 1) (before ++ [ given option at text ]) later more command rest)
+line_read table _ slot at before _ _ _ (after_mark _ _ option text later more command found rest) =
+    grind (found, append_assoc before [ given option at text ] more
+      , line_read table Words (cond (is_many table.options.now option) slot (slot + 1)) (at + 1)
+          (before ++ [ given option at text ]) later more command rest)
+line_read table _ slot at before _ _ _ (subcommand _ _ command [] own plain some found) = grind (some, found, append-nil before)
+line_read table _ slot at before _ _ _ (subcommand _ _ command (_ ∷ []) own plain some found) =
+    grind (some, found, append-nil before)
+line_read table _ slot at before _ _ _ (subcommand _ _ command (_ ∷ _ ∷ _) own plain some found) =
+    grind (plain, some, found, append-nil before)
+
+-- ---- What is read, the rules make
+
+cond_case : {A : Type 0} (P : A → Type 0) (one other : A) (test : Bool) → (test ≡ true → P one) → (test ≡ false → P other)
+    → P (cond test one other)
+cond_case P one other true if_true _ = if_true refl
+cond_case P one other false _ if_false = if_false refl
+
+asked_for : (help : Bool) (version : Bool) (found : Option ℕ) (problem : table-Problem) (from to : ℕ)
+    → cond help (Asks Help) (cond version (Asks Version) (meaning_of found)) ≡ Asks problem → PointsInside from to problem
+asked_for true _ _ problem from to is = subst (PointsInside from to) (which is) tt where
+  which : Asks Help ≡ Asks problem → Help ≡ problem
+  which is = grind (is)
+asked_for false true _ problem from to is = subst (PointsInside from to) (which is) tt where
+  which : Asks Version ≡ Asks problem → Version ≡ problem
+  which is = grind (is)
+asked_for false false (Some _) problem from to is = absurd (grind (is))
+asked_for false false None problem from to is = absurd (grind (is))
+
+-- What `text` in the `at`th argument leads to, by the rules.
+abbrev LettersMake : table-Table → (slot at : ℕ) → (before : List scan-Given) → List ℕ → scan-Step → Type 0
+LettersMake table slot at before text (On gives next after) =
+    (more : List scan-Given) × (gives ≡ before ++ more) × (after ≡ slot) × Letters table at text more next
+LettersMake table slot at before text (Fail problem) = PointsInside at (at + 1) problem
+LettersMake table slot at before text (Enter _) = ⊥
+
+abbrev Makes : table-Table → (slot at : ℕ) → List ℕ → scan-Step → Type 0
+Makes table slot at text (On gives next after) = Argument table slot at text gives next after
+Makes table slot at text (Fail problem) = PointsInside at (at + 1) problem
+Makes table slot at text (Enter command) =
+    (dashed text ≡ false) × (0 < length table.commands.now) × (find_command table.commands.now text 0 ≡ Some command)
+
+here : (at : ℕ) → IsIn at (at + 1) at
+here at = (omega, omega)
+
+more_letters : (table : table-Table) (slot at letter option : ℕ) (before : List scan-Given) (later : List ℕ) (step : scan-Step)
+    → short_meaning table letter ≡ Names option → is_flag table.options.now option ≡ true
+    → LettersMake table slot at (before ++ [ given option at [] ]) later step → LettersMake table slot at before (letter ∷ later) step
+more_letters table slot at letter option before later (On gives next after) names is (more, same, stays, rest) =
+    ( given option at [] ∷ more, same ∙ append_assoc before [ given option at [] ] more, stays
+    , a_flag letter option later more next names is rest )
+more_letters table slot at letter option before later (Fail problem) names is inside = inside
+more_letters table slot at letter option before later (Enter _) names is never = never
+
+value_made : (table : table-Table) (slot at letter option : ℕ) (before : List scan-Given) (later : List ℕ)
+    → short_meaning table letter ≡ Names option → is_flag table.options.now option ≡ false
+    → LettersMake table slot at before (letter ∷ later) (attached before option slot at later)
+value_made table slot at letter option before [] names is =
+    ([], sym (append-nil before), refl, its_value_next letter option names is)
+value_made table slot at letter option before (first ∷ text) names is =
+    cond_case (λ value. LettersMake table slot at before (letter ∷ first ∷ text) (On (before ++ [ given option at value ]) Open slot))
+      text (first ∷ text) (eqb first b'=')
+      (λ sign. subst (λ first. LettersMake table slot at before (letter ∷ first ∷ text) (On (before ++ [ given option at text ]) Open slot))
+        (equal first b'=' sign) ([ given option at text ], refl, refl, its_value letter option text names is))
+      (λ plain. ([ given option at (first ∷ text) ], refl, refl, its_value_at_once letter option first text names is plain))
+  where
+  equal : (a b : ℕ) → eqb a b ≡ true → b ≡ a
+  equal a b is = grind (is)
+
+letter_made : (table : table-Table) (slot at letter : ℕ) (before : List scan-Given) (later : List ℕ)
+    → ((before : List scan-Given) → LettersMake table slot at before later (letters table slot at before later))
+    → (meaning : scan-Meaning) → short_meaning table letter ≡ meaning
+    → LettersMake table slot at before (letter ∷ later) (elim meaning [
+        | Asks problem ↦ Fail problem
+        | Nobody ↦ Fail (UnknownLetter at letter)
+        | Names option ↦
+            cond (is_flag table.options.now option)
+              (letters table slot at (before ++ [ given option at [] ]) later)
+              (attached before option slot at later)
+      ])
+letter_made table slot at letter before later rest (Asks problem) is =
+    asked_for (eqb letter b'h') _ (find_short table.options.now letter 0) problem at (at + 1) is
+letter_made table slot at letter before later rest Nobody is = here at
+letter_made table slot at letter before later rest (Names option) names =
+    cond_case (LettersMake table slot at before (letter ∷ later)) _ _ (is_flag table.options.now option)
+      (λ is. more_letters table slot at letter option before later _ names is (rest (before ++ [ given option at [] ])))
+      (λ is. value_made table slot at letter option before later names is)
+
+letters_made : (table : table-Table) (slot at : ℕ) (before : List scan-Given) (text : List ℕ)
+    → LettersMake table slot at before text (letters table slot at before text)
+unfolding letters
+letters_made table slot at before [] = ([], sym (append-nil before), refl, no_more)
+letters_made table slot at before (letter ∷ later) =
+    letter_made table slot at letter before later (λ before. letters_made table slot at before later) (short_meaning table letter) refl
+
+one_past : (n a : ℕ) (later : List ℕ) → drop (suc n + 1) (a ∷ later) ≡ drop (n + 1) later
+one_past n a later = ap (λ n. drop n (a ∷ later)) more where
+  more : suc n + 1 ≡ suc (n + 1)
+  more = omega
+
+split_sign : (text : List ℕ) → equals_sign text < length text
+    → text ≡ take (equals_sign text) text ++ b'=' ∷ drop (equals_sign text + 1) text
+unfolding equals_sign
+split_sign (a ∷ later) inside =
+    cond_case (λ n. n < length (a ∷ later) → a ∷ later ≡ take n (a ∷ later) ++ b'=' ∷ drop (n + 1) (a ∷ later))
+      0 (suc (equals_sign later)) (eqb a b'=') (λ sign _. grind (sign))
+      (λ _ inside. ap (λ rest. a ∷ rest) (split_sign later (omega (inside))) ∙ grind (one_past (equals_sign later) a later)) inside
+split_sign [] inside = absurd (omega (inside))
+
+sign_ends : (text : List ℕ) → equals_sign (take (equals_sign text) text) ≡ length (take (equals_sign text) text)
+unfolding equals_sign
+sign_ends [] = refl
+sign_ends (a ∷ later) = grind (sign_ends later)
+
+take_all : (n : ℕ) (text : List ℕ) → length text ≤ n → take n text ≡ text
+take_all n [] _ = grind
+take_all zero (a ∷ later) far = absurd (omega (far))
+take_all (suc n) (a ∷ later) far = grind (take_all n later (omega (far)))
+
+long_made : (table : table-Table) (slot at : ℕ) (text : List ℕ) (meaning : scan-Meaning)
+    → long_meaning table (take (equals_sign text) text) ≡ meaning
+    → Makes table slot at (b'-' ∷ b'-' ∷ text) (elim meaning [
+        | Asks problem ↦ Fail problem
+        | Nobody ↦ Fail (UnknownOption at)
+        | Names option ↦
+            cond (is_flag table.options.now option)
+              (cond (ltb (equals_sign text) (length text)) (Fail (UnwantedValue at option)) (On [ given option at [] ] Open slot))
+              (cond (ltb (equals_sign text) (length text)) (On [ given option at (drop (equals_sign text + 1) text) ] Open slot)
+                (On [] (Wants option at) slot))
+      ])
+long_made table slot at text (Asks problem) is =
+    asked_for (same (take (equals_sign text) text) [ b'h', b'e', b'l', b'p' ]) _
+      (find_long table.options.now (take (equals_sign text) text) 0) problem at (at + 1) is
+long_made table slot at text Nobody is = here at
+long_made table slot at text (Names option) names =
+    cond_case Goal _ _ (is_flag table.options.now option)
+      (λ is. cond_case Goal _ _ (ltb (equals_sign text) (length text)) (λ _. here at)
+        (λ none. flag text option (ending none) (whole none) is))
+      (λ is. cond_case Goal _ _ (ltb (equals_sign text) (length text))
+        (λ some. subst (λ all. Argument table slot at (b'-' ∷ b'-' ∷ all) [ given option at (drop (equals_sign text + 1) text) ] Open slot)
+          (sym (split_sign text (grind (some))))
+          (with_value (take (equals_sign text) text) (drop (equals_sign text + 1) text) option (sign_ends text) names is))
+        (λ none. value_next text option (ending none) (whole none) is))
+  where
+  Goal : scan-Step → Type 0
+  Goal = Makes table slot at (b'-' ∷ b'-' ∷ text)
+  ending : ltb (equals_sign text) (length text) ≡ false → equals_sign text ≡ length text
+  ending none = grind (none, equals_sign-within text)
+  whole : ltb (equals_sign text) (length text) ≡ false → long_meaning table text ≡ Names option
+  whole none = subst (λ name. long_meaning table name ≡ Names option)
+      (take_all (equals_sign text) text (grind (none))) names
+
+bare_made : (table : table-Table) (slot at : ℕ) (text : List ℕ) → dashed text ≡ false → Makes table slot at text (bare table slot at text)
+bare_made table slot at text plain =
+    cond_case (Makes table slot at text) _ _ (eqb (length table.commands.now) 0)
+      (λ none. filled (grind (none)) (find_slot table.options.now slot 0) refl)
+      (λ some. entered (grind (some)) (find_command table.commands.now text 0) refl) where
+  filled : length table.commands.now ≡ 0 → (found : Option ℕ) → find_slot table.options.now slot 0 ≡ found
+      → Makes table slot at text (elim found [
+          | None ↦ Fail (Unexpected at)
+          | Some option ↦ On [ given option at text ] Open (cond (is_many table.options.now option) slot (slot + 1))
+        ])
+  filled none None is = here at
+  filled none (Some option) is = a_word text option plain none is
+  entered : 0 < length table.commands.now → (found : Option ℕ) → find_command table.commands.now text 0 ≡ found
+      → Makes table slot at text (elim found [ Some command ↦ Enter command | None ↦ Fail (UnknownCommand at) ])
+  entered some None is = here at
+  entered some (Some command) is = (plain, some, is)
+
+of_letters : (table : table-Table) (slot at first : ℕ) (text : List ℕ) (step : scan-Step) → eqb first b'-' ≡ false
+    → LettersMake table slot at [] (first ∷ text) step → Makes table slot at (b'-' ∷ first ∷ text) step
+of_letters table slot at first text (On gives next after) plain (more, same, stays, is) =
+    subst (λ gives. Argument table slot at (b'-' ∷ first ∷ text) gives next after) (sym same)
+      (subst (λ after. Argument table slot at (b'-' ∷ first ∷ text) more next after) (sym stays)
+        (spelled_letters first text more next plain is))
+of_letters table slot at first text (Fail _) plain inside = inside
+of_letters table slot at first text (Enter _) plain never = absurd never
+
+pub open_made : (table : table-Table) (slot at : ℕ) (text : List ℕ) → Makes table slot at text (open_step table slot at text)
+open_made table slot at [] = bare_made table slot at [] refl
+open_made table slot at (a ∷ []) = bare_made table slot at (a ∷ []) refl
+open_made table slot at (a ∷ b ∷ later) =
+    cond_case (Makes table slot at (a ∷ b ∷ later)) _ _ (eqb a b'-')
+      (λ dash. subst (λ a. Makes table slot at (a ∷ b ∷ later) _) (equal a b'-' dash)
+        (cond_case (Makes table slot at (b'-' ∷ b ∷ later)) _ _ (eqb b b'-')
+          (λ dash. subst (λ b. Makes table slot at (b'-' ∷ b ∷ later) _) (equal b b'-' dash) (dashes later))
+          (λ plain. of_letters table slot at b later _ plain (letters_made table slot at [] (b ∷ later)))))
+      (λ plain. bare_made table slot at (a ∷ b ∷ later) plain) where
+  equal : (a b : ℕ) → eqb a b ≡ true → b ≡ a
+  equal a b is = grind (is)
+  dashes : (later : List ℕ) → Makes table slot at (b'-' ∷ b'-' ∷ later)
+      (elim later [ [] ↦ On [] Words slot | c ∷ others ↦ long table slot at (c ∷ others) ])
+  dashes [] = mark
+  dashes (c ∷ others) = long_made table slot at (c ∷ others) (long_meaning table (take (equals_sign (c ∷ others)) (c ∷ others))) refl
+
+-- What may come next was left waiting by an argument that there is.
+abbrev pub Waits : (from at : ℕ) → scan-Mode → Type 0
+Waits from at (Wants _ asked) = IsIn from at asked
+Waits from at Open = ⊤
+Waits from at Words = ⊤
+
+letters_wait : (table : table-Table) (from at : ℕ) → from ≤ at → (text : List ℕ) (gives : List scan-Given) (next : scan-Mode)
+    → Letters table at text gives next → Waits from (at + 1) next
+letters_wait table from at low _ _ _ no_more = tt
+letters_wait table from at low _ _ _ (a_flag letter option later gives next names is rest) =
+    letters_wait table from at low later gives next rest
+letters_wait table from at low _ _ _ (its_value_next letter option names is) = (low, omega)
+letters_wait table from at low _ _ _ (its_value letter option text names is) = tt
+letters_wait table from at low _ _ _ (its_value_at_once letter option first text names is plain) = tt
+
+argument_waits : (table : table-Table) (from slot at : ℕ) → from ≤ at → (text : List ℕ) (gives : List scan-Given)
+    (next : scan-Mode) (after : ℕ) → Argument table slot at text gives next after → Waits from (at + 1) next
+argument_waits table from slot at low _ _ _ _ (flag name option whole names is) = tt
+argument_waits table from slot at low _ _ _ _ (with_value name text option whole names is) = tt
+argument_waits table from slot at low _ _ _ _ (value_next name option whole names is) = (low, omega)
+argument_waits table from slot at low _ _ _ _ (spelled_letters first text gives next plain is) =
+    letters_wait table from at low (first ∷ text) gives next is
+argument_waits table from slot at low _ _ _ _ mark = tt
+argument_waits table from slot at low _ _ _ _ (a_word text option plain none found) = tt
+
+wider : (low from to high : ℕ) → low ≤ from → to ≤ high → (problem : table-Problem) → PointsInside from to problem
+    → PointsInside low high problem
+wider low from to high under over (UnknownOption _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (UnknownLetter _ _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (UnwantedValue _ _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (MissingValue _ _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (Unexpected _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (UnknownCommand _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (Repeated _ _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over (BadValue _ _) (a, b) = (omega (a, under), omega (b, over))
+wider low from to high under over Help _ = tt
+wider low from to high under over Version _ = tt
+wider low from to high under over (Missing _) _ = tt
+wider low from to high under over MissingCommand _ = tt
+wider low from to high under over (BadDefault _) _ = tt
+wider low from to high under over BadTable _ = tt
+
+-- What reading gives: a line that the rules make, or an error at one of the arguments.
+abbrev pub Result_is : table-Table → scan-Mode → (from to slot at : ℕ) → List scan-Given → List (List ℕ)
+    → Result scan-Line table-Problem → Type 0
+Result_is table mode from to slot at before args (Ok line) =
+    (gives : List scan-Given) × (line.given ≡ before ++ gives) × Line table mode slot at args gives line.command
+Result_is table mode from to slot at before args (Err problem) = PointsInside from to problem
+
+one_more_given : (table : table-Table) (mode : scan-Mode) (from to slot at : ℕ) (before gives : List scan-Given)
+    (next : scan-Mode) (after : ℕ) (text : List ℕ) (later : List (List ℕ))
+    → ((more : List scan-Given) (command : Option (ℕ × ℕ)) → Line table next after (at + 1) later more command
+        → Line table mode slot at (text ∷ later) (gives ++ more) command)
+    → (result : Result scan-Line table-Problem)
+    → Result_is table next from to after (at + 1) (before ++ gives) later result
+    → Result_is table mode from to slot at before (text ∷ later) result
+one_more_given table mode from to slot at before gives next after text later add (Ok line) (more, same, rest) =
+    (gives ++ more, same ∙ append_assoc before gives more, add more line.command rest)
+one_more_given table mode from to slot at before gives next after text later add (Err problem) inside = inside
+
+abbrev Rest : table-Table → (from to at : ℕ) → List (List ℕ) → Type 0
+Rest table from to at later = (next : scan-Mode) (after : ℕ) (before : List scan-Given) → Waits from (at + 1) next
+    → Result_is table next from to after (at + 1) before later (scan table next after (at + 1) before later)
+
+open_line : (table : table-Table) (from to slot at : ℕ) → from ≤ at → at < to → (before : List scan-Given) (text : List ℕ)
+    (later : List (List ℕ)) → Rest table from to at later → (step : scan-Step) → Makes table slot at text step
+    → Result_is table Open from to slot at before (text ∷ later) (elim step [
+        | Fail problem ↦ Err problem
+        | Enter command ↦ Ok (record { given = before; command = Some (command, at) })
+        | On more next after ↦ scan table next after (at + 1) (before ++ more) later
+      ])
+open_line table from to slot at low high before text later rest (Fail problem) inside =
+    wider from at (at + 1) to low (omega (high)) problem inside
+open_line table from to slot at low high before text later rest (Enter command) (plain, some, found) =
+    ([], sym (append-nil before), subcommand slot at command text later plain some found)
+open_line table from to slot at low high before text later rest (On gives next after) one =
+    one_more_given table Open from to slot at before gives next after text later
+      (λ more command. argument slot at after text later gives more next command one) _
+      (rest next after (before ++ gives) (argument_waits table from slot at low text gives next after one))
+
+wants_line : (table : table-Table) (from to slot at option asked : ℕ) → IsIn from at asked → at < to → (before : List scan-Given)
+    (text : List ℕ) (later : List (List ℕ)) → Rest table from to at later
+    → Result_is table (Wants option asked) from to slot at before (text ∷ later) (elim (step table (Wants option asked) slot at text) [
+        | Fail problem ↦ Err problem
+        | Enter command ↦ Ok (record { given = before; command = Some (command, at) })
+        | On more next after ↦ scan table next after (at + 1) (before ++ more) later
+      ])
+unfolding step
+wants_line table from to slot at option asked (low, inside) high before text later rest =
+    cond_case (λ (step : scan-Step). Result_is table (Wants option asked) from to slot at before (text ∷ later) (elim step [
+        | Fail problem ↦ Err problem
+        | Enter command ↦ Ok (record { given = before; command = Some (command, at) })
+        | On more next after ↦ scan table next after (at + 1) (before ++ more) later
+      ])) _ _ (dashed text) (λ _. (low, omega (inside, high)))
+      (λ plain. one_more_given table (Wants option asked) from to slot at before [ given option at text ] Open slot text later
+        (λ more command. value slot at option asked text later more command plain) _
+        (rest Open slot (before ++ [ given option at text ]) tt))
+
+words_line : (table : table-Table) (from to slot at : ℕ) → from ≤ at → at < to → (before : List scan-Given)
+    (text : List ℕ) (later : List (List ℕ)) → Rest table from to at later
+    → (found : Option ℕ) → find_slot table.options.now slot 0 ≡ found
+    → Result_is table Words from to slot at before (text ∷ later) (elim (elim found as (λ _. scan-Step) [
+        | None ↦ Fail (Unexpected at)
+        | Some option ↦ On [ given option at text ] Words (cond (is_many table.options.now option) slot (slot + 1))
+      ]) [
+        | Fail problem ↦ Err problem
+        | Enter command ↦ Ok (record { given = before; command = Some (command, at) })
+        | On more next after ↦ scan table next after (at + 1) (before ++ more) later
+      ])
+words_line table from to slot at low high before text later rest None is = (low, high)
+words_line table from to slot at low high before text later rest (Some option) is =
+    one_more_given table Words from to slot at before [ given option at text ] Words
+      (cond (is_many table.options.now option) slot (slot + 1)) text later
+      (λ more command. after_mark slot at option text later more command is) _
+      (rest Words (cond (is_many table.options.now option) slot (slot + 1)) (before ++ [ given option at text ]) tt)
+
+pub line_made : (table : table-Table) (mode : scan-Mode) (from to slot at : ℕ) (before : List scan-Given) (args : List (List ℕ))
+    → from ≤ at → at + length args ≤ to → Waits from at mode
+    → Result_is table mode from to slot at before args (scan table mode slot at before args)
+unfolding scan step
+line_made table Open from to slot at before [] low high waits = ([], sym (append-nil before), ends slot at)
+line_made table Words from to slot at before [] low high waits = ([], sym (append-nil before), words_end slot at)
+line_made table (Wants option asked) from to slot at before [] low high (first, second) = (first, omega (second, high))
+line_made table Open from to slot at before (text ∷ later) low high waits =
+    open_line table from to slot at low (omega (high)) before text later
+      (λ next after before. line_made table next from to after (at + 1) before later (omega (low)) (omega (high)))
+      (open_step table slot at text) (open_made table slot at text)
+line_made table (Wants option asked) from to slot at before (text ∷ later) low high waits =
+    wants_line table from to slot at option asked waits (omega (high)) before text later
+      (λ next after before. line_made table next from to after (at + 1) before later (omega (low)) (omega (high)))
+line_made table Words from to slot at before (text ∷ later) low high waits =
+    words_line table from to slot at low (omega (high)) before text later
+      (λ next after before. line_made table next from to after (at + 1) before later (omega (low)) (omega (high)))
+      (find_slot table.options.now slot 0) refl
+
+-- `scan` and the rules agree.
+pub scan_is_line : (table : table-Table) (from : ℕ) (args : List (List ℕ)) (line : scan-Line)
+    → scan table Open 0 from [] args ≡ Ok line ↔ Line table Open 0 from args line.given line.command
+scan_is_line table from args line = (made, λ rules. line_read table Open 0 from [] args line.given line.command rules) where
+  made : scan table Open 0 from [] args ≡ Ok line → Line table Open 0 from args line.given line.command
+  made is =
+      let (gives, same, rules) = subst (Result_is table Open from (from + length args) 0 from [] args) is
+            (line_made table Open from (from + length args) 0 from [] args omega omega tt) in
+      subst (λ gives. Line table Open 0 from args gives line.command) (sym same) rules
+
+pub scan_points : (table : table-Table) (from : ℕ) (args : List (List ℕ)) (problem : table-Problem)
+    → scan table Open 0 from [] args ≡ Err problem → PointsInside from (from + length args) problem
+scan_points table from args problem is =
+    subst (Result_is table Open from (from + length args) 0 from [] args) is
+      (line_made table Open from (from + length args) 0 from [] args omega omega tt)
+
+-- ---- Nothing is ignored
+
+any_first : (holds : scan-Given → Type 0) (gives more : List scan-Given) → AnyOf holds gives → AnyOf holds (gives ++ more)
+unfolding AnyOf
+any_first holds (one ∷ gives) more (inl it) = inl it
+any_first holds (one ∷ gives) more (inr it) = inr (any_first holds gives more it)
+any_first holds [] more it = absurd it
+
+any_later : (holds : scan-Given → Type 0) (gives more : List scan-Given) → AnyOf holds more → AnyOf holds (gives ++ more)
+unfolding AnyOf
+any_later holds [] more it = it
+any_later holds (one ∷ gives) more it = inr (any_later holds gives more it)
+
+-- An argument gives something, or waits for its value, or is the mark.
+letters_give : (table : table-Table) (at : ℕ) (first : ℕ) (text : List ℕ) (gives : List scan-Given) (next : scan-Mode)
+    → Letters table at (first ∷ text) gives next → AnyOf (λ one. one.at ≡ at) gives ⊎ ((option : ℕ) × (next ≡ Wants option at))
+unfolding AnyOf
+letters_give table at _ _ _ _ (a_flag letter option later gives next names is rest) = inl (inl refl)
+letters_give table at _ _ _ _ (its_value_next letter option names is) = inr (option, refl)
+letters_give table at _ _ _ _ (its_value letter option text names is) = inl (inl refl)
+letters_give table at _ _ _ _ (its_value_at_once letter option first text names is plain) = inl (inl refl)
+
+argument_gives : (table : table-Table) (slot at : ℕ) (text : List ℕ) (gives : List scan-Given) (next : scan-Mode) (after : ℕ)
+    → Argument table slot at text gives next after
+    → AnyOf (λ one. one.at ≡ at) gives ⊎ (((option : ℕ) × (next ≡ Wants option at)) ⊎ (text ≡ [ b'-', b'-' ]))
+unfolding AnyOf
+argument_gives table slot at _ _ _ _ (flag name option whole names is) = inl (inl refl)
+argument_gives table slot at _ _ _ _ (with_value name text option whole names is) = inl (inl refl)
+argument_gives table slot at _ _ _ _ (value_next name option whole names is) = inr (inl (option, refl))
+argument_gives table slot at _ _ _ _ (spelled_letters first text gives next plain is) =
+    by (letters_give table at first text gives next is) where
+  by : AnyOf (λ one. one.at ≡ at) gives ⊎ ((option : ℕ) × (next ≡ Wants option at))
+      → AnyOf (λ one. one.at ≡ at) gives ⊎ (((option : ℕ) × (next ≡ Wants option at)) ⊎ (b'-' ∷ first ∷ text ≡ [ b'-', b'-' ]))
+  by (inl it) = inl it
+  by (inr it) = inr (inl it)
+argument_gives table slot at _ _ _ _ mark = inr (inr refl)
+argument_gives table slot at _ _ _ _ (a_word text option plain none found) = inl (inl refl)
+
+abbrev is_waiting : scan-Mode → Type 0
+is_waiting (Wants _ _) = ⊤
+is_waiting _ = ⊥
+
+value_gives : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (args : List (List ℕ)) (gives : List scan-Given)
+    (command : Option (ℕ × ℕ)) → is_waiting mode → Line table mode slot at args gives command → AnyOf (λ one. one.at ≡ at) gives
+unfolding AnyOf
+value_gives table _ _ _ _ _ _ never (ends _ _) = absurd never
+value_gives table _ _ _ _ _ _ never (words_end _ _) = absurd never
+value_gives table _ _ _ _ _ _ never (argument _ _ _ _ _ _ _ _ _ _ _) = absurd never
+value_gives table _ _ _ _ _ _ _ (value _ _ _ _ _ _ _ _ _ _) = inl refl
+value_gives table _ _ _ _ _ _ never (after_mark _ _ _ _ _ _ _ _ _) = absurd never
+value_gives table _ _ _ _ _ _ never (subcommand _ _ _ _ _ _ _ _) = absurd never
+
+used_later : (gives more : List scan-Given) (command : Option (ℕ × ℕ)) (at n : ℕ) (text : List ℕ)
+    → IsUsed more command (at + 1 + n) text → IsUsed (gives ++ more) command (at + suc n) text
+used_later gives more command at n text it = subst (λ place. IsUsed (gives ++ more) command place text) next (by it) where
+  next : at + 1 + n ≡ at + suc n
+  next = omega
+  by : IsUsed more command (at + 1 + n) text → IsUsed (gives ++ more) command (at + 1 + n) text
+  by (inl it) = inl (any_later _ gives more it)
+  by (inr (inl it)) = inr (inl (any_later _ gives more it))
+  by (inr (inr it)) = inr (inr it)
+
+used_now : (gives : List scan-Given) (command : Option (ℕ × ℕ)) (at : ℕ) (text : List ℕ) → IsUsed gives command at text
+    → IsUsed gives command (at + 0) text
+used_now gives command at text = subst (λ place. IsUsed gives command place text) (omega)
+
+pub all_used : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (args : List (List ℕ)) (gives : List scan-Given)
+    (command : Option (ℕ × ℕ)) → Line table mode slot at args gives command → AllUsed at args gives command
+unfolding AnyOf
+all_used table _ _ _ _ _ _ (ends _ _) n text is = absurd (grind (is))
+all_used table _ _ _ _ _ _ (words_end _ _) n text is = absurd (grind (is))
+all_used table _ _ _ _ _ _ (argument slot at after own later gives more next command one rest) zero text is =
+    used_now (gives ++ more) command at text (by (argument_gives table slot at own gives next after one)) where
+  same : own ≡ text
+  same = grind (is)
+  by : AnyOf (λ one. one.at ≡ at) gives ⊎ (((option : ℕ) × (next ≡ Wants option at)) ⊎ (own ≡ [ b'-', b'-' ]))
+      → IsUsed (gives ++ more) command at text
+  by (inl it) = inl (any_first _ gives more it)
+  by (inr (inl (option, waits))) = inr (inl (any_later _ gives more
+      (value_gives table next after (at + 1) later more command (subst is_waiting (sym waits) tt) rest)))
+  by (inr (inr it)) = inr (inr (inl (sym same ∙ it)))
+all_used table _ _ _ _ _ _ (argument slot at after own later gives more next command one rest) (suc n) text is =
+    used_later gives more command at n text (all_used table next after (at + 1) later more command rest n text is)
+all_used table _ _ _ _ _ _ (value slot at option asked own later more command plain rest) zero text is =
+    used_now (given option at own ∷ more) command at text (inl (inl refl))
+all_used table _ _ _ _ _ _ (value slot at option asked own later more command plain rest) (suc n) text is =
+    used_later [ given option at own ] more command at n text (all_used table Open slot (at + 1) later more command rest n text is)
+all_used table _ _ _ _ _ _ (after_mark slot at option own later more command found rest) zero text is =
+    used_now (given option at own ∷ more) command at text (inl (inl refl))
+all_used table _ _ _ _ _ _ (after_mark slot at option own later more command found rest) (suc n) text is =
+    used_later [ given option at own ] more command at n text
+      (all_used table Words _ (at + 1) later more command rest n text is)
+all_used table _ _ _ _ _ _ (subcommand slot at command own rest plain some found) n text is =
+    inr (inr (inr (command, at, refl, omega)))
+
+-- ---- Everything that is given belongs to an option of the table
+
+abbrev InTable : table-Table → List scan-Given → Type 0
+InTable table gives = AllOf (λ one. one.option < length table.options.now) gives
+
+long_small : (options : List table-Opt) (name : List ℕ) (at option : ℕ) → find_long options name at ≡ Some option
+    → option < at + length options
+unfolding find_long
+long_small [] name at option is = absurd (grind (is))
+long_small (one ∷ later) name at option is = grind (is, long_small later name (suc at) option)
+
+short_small : (options : List table-Opt) (letter at option : ℕ) → find_short options letter at ≡ Some option
+    → option < at + length options
+unfolding find_short
+short_small [] letter at option is = absurd (grind (is))
+short_small (one ∷ later) letter at option is = grind (is, short_small later letter (suc at) option)
+
+named_small : (help version : Bool) (found : Option ℕ) (option most : ℕ) → (found ≡ Some option → option < 0 + most)
+    → cond help (Asks Help) (cond version (Asks Version) (meaning_of found)) ≡ Names option → option < most
+named_small true _ _ option most _ is = absurd (grind (is))
+named_small false true _ option most _ is = absurd (grind (is))
+named_small false false None option most _ is = absurd (grind (is))
+named_small false false (Some other) option most small is = grind (small (grind (is)))
+
+long_in : (table : table-Table) (name : List ℕ) (option : ℕ) → long_meaning table name ≡ Names option
+    → option < length table.options.now
+long_in table name option =
+    named_small _ _ (find_long table.options.now name 0) option (length table.options.now) (long_small table.options.now name 0 option)
+
+short_in : (table : table-Table) (letter option : ℕ) → short_meaning table letter ≡ Names option
+    → option < length table.options.now
+short_in table letter option =
+    named_small _ _ (find_short table.options.now letter 0) option (length table.options.now)
+      (short_small table.options.now letter 0 option)
+
+all_both : (holds : scan-Given → Type 0) (gives more : List scan-Given) → AllOf holds gives → AllOf holds more
+    → AllOf holds (gives ++ more)
+unfolding AllOf
+all_both holds [] more _ rest = rest
+all_both holds (one ∷ gives) more (it, others) rest = (it, all_both holds gives more others rest)
+
+letters_in : (table : table-Table) (at : ℕ) (text : List ℕ) (gives : List scan-Given) (next : scan-Mode)
+    → Letters table at text gives next → InTable table gives × (elim next [ Wants option _ ↦ option < length table.options.now | _ ↦ ⊤ ])
+unfolding AllOf
+letters_in table at _ _ _ no_more = (tt, tt)
+letters_in table at _ _ _ (a_flag letter option later gives next names is rest) =
+    let (others, waits) = letters_in table at later gives next rest in ((short_in table letter option names, others), waits)
+letters_in table at _ _ _ (its_value_next letter option names is) = (tt, short_in table letter option names)
+letters_in table at _ _ _ (its_value letter option text names is) = ((short_in table letter option names, tt), tt)
+letters_in table at _ _ _ (its_value_at_once letter option first text names is plain) = ((short_in table letter option names, tt), tt)
+
+slot_in : (options : List table-Opt) (slot option : ℕ) → find_slot options slot 0 ≡ Some option → option < length options
+slot_in options slot option is = grind ((slot_bounds options slot 0 option is).1)
+
+argument_in : (table : table-Table) (slot at : ℕ) (text : List ℕ) (gives : List scan-Given) (next : scan-Mode) (after : ℕ)
+    → Argument table slot at text gives next after
+    → InTable table gives × (elim next [ Wants option _ ↦ option < length table.options.now | _ ↦ ⊤ ])
+unfolding AllOf
+argument_in table slot at _ _ _ _ (flag name option whole names is) = ((long_in table name option names, tt), tt)
+argument_in table slot at _ _ _ _ (with_value name text option whole names is) = ((long_in table name option names, tt), tt)
+argument_in table slot at _ _ _ _ (value_next name option whole names is) = (tt, long_in table name option names)
+argument_in table slot at _ _ _ _ (spelled_letters first text gives next plain is) =
+    letters_in table at (first ∷ text) gives next is
+argument_in table slot at _ _ _ _ mark = (tt, tt)
+argument_in table slot at _ _ _ _ (a_word text option plain none found) =
+    ((slot_in table.options.now slot option found, tt), tt)
+
+pub all_in_table : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (args : List (List ℕ)) (gives : List scan-Given)
+    (command : Option (ℕ × ℕ)) → (elim mode [ Wants option _ ↦ option < length table.options.now | _ ↦ ⊤ ])
+    → Line table mode slot at args gives command → InTable table gives
+unfolding AllOf
+all_in_table table _ _ _ _ _ _ _ (ends _ _) = tt
+all_in_table table _ _ _ _ _ _ _ (words_end _ _) = tt
+all_in_table table _ _ _ _ _ _ _ (argument slot at after text later gives more next command one rest) =
+    let (here, waits) = argument_in table slot at text gives next after one in
+    all_both _ gives more here (all_in_table table next after (at + 1) later more command waits rest)
+all_in_table table _ _ _ _ _ _ waits (value slot at option asked text later more command plain rest) =
+    (waits, all_in_table table Open slot (at + 1) later more command tt rest)
+all_in_table table _ _ _ _ _ _ _ (after_mark slot at option text later more command found rest) =
+    (slot_in table.options.now slot option found, all_in_table table Words _ (at + 1) later more command tt rest)
+all_in_table table _ _ _ _ _ _ _ (subcommand _ _ _ _ _ _ _ _) = tt
+
+-- ---- For the contract of `scan`
+
+mod _ (table : table-Table) (from : ℕ) (args : List (List ℕ)) (result : Result scan-Line table-Problem)
+    (is : result ≡ scan table Open 0 from [] args) where
+  pub rules_hold : (line : scan-Line) → result ≡ Ok line ↔ Line table Open 0 from args line.given line.command
+  rules_hold line = subst (λ result. result ≡ Ok line ↔ Line table Open 0 from args line.given line.command) (sym is)
+      (scan_is_line table from args line)
+
+  pub all_used_holds : (line : scan-Line) → result ≡ Ok line → AllUsed from args line.given line.command
+  all_used_holds line ok = all_used table Open 0 from args line.given line.command ((rules_hold line).0 ok)
+
+  pub in_table_holds : (line : scan-Line) → result ≡ Ok line → AllOf (λ one. one.option < length table.options.now) line.given
+  in_table_holds line ok = all_in_table table Open 0 from args line.given line.command tt ((rules_hold line).0 ok)
+
+  pub points_hold : (problem : table-Problem) → result ≡ Err problem → PointsInside from (from + length args) problem
+  points_hold problem bad = scan_points table from args problem (sym is ∙ bad)
