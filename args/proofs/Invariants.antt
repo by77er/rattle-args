@@ -3,24 +3,24 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.args.crate.given use
     bytes-equals_sign-given, bytes-same-given, scan-find_command-given, scan-find_long-given, scan-find_short-given,
     scan-find_slot-given, scan-letters-given, scan-scan_all-given, check-good_commands-given, check-good_options-given,
-    check-none_later-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
+    names-dashes-given, names-length-given, check-none_later-given, check-good_defaults-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
     write-put_words-given
 from Rattle.args.specs.Bytes use equals_sign, same
 from Rattle.args.specs.Fields use NoneBad, Reading, Showing
 from Rattle.args.specs.Grammar use find_command, find_long, find_short, find_slot, letters, scan
 from Rattle.args.specs.Shapes use pick
-from Rattle.args.specs.Tables use good_commands, good_options, none_later
+from Rattle.args.specs.Tables use good_commands, good_defaults, good_options, none_later
 from Rattle.args.specs.Writing use options_written, spelled, words
 from Rattle.args.types use Open
-from RattleGenerated.Prelude use ◌≡◌, ◌≤◌, ◌+◌, ◌-◌
+from RattleGenerated.Prelude use ⊤, ◌≡◌, ◌≤◌, ◌+◌, ◌-◌
 from native.List use drop, length
 from std.List use [], map, ◌++◌
 
 abbrev pub bytes-same {𝓁} : bytes-same-given {𝓁, _}
 bytes-same = record {
-  loop-left = λ now. (same now.left.now now.right.now ≡ same now.args.one.now now.args.other.now)
-      × (length now.left.now ≡ length now.right.now);
-  loop-left-measure = λ now. length now.left;
+  loop-at = λ now. (same (drop now.at now.args.one.now) (drop now.at now.args.other.now) ≡ same now.args.one.now now.args.other.now)
+      × (length now.args.one.now ≡ length now.args.other.now);
+  loop-at-measure = λ now. length now.one - now.at;
 }
 
 abbrev pub bytes-equals_sign {𝓁} : bytes-equals_sign-given {𝓁, _}
@@ -137,4 +137,19 @@ field-gather_many generics = record {
 abbrev pub field-scatter_many {𝓁} : (generics : _) → field-scatter_many-given {𝓁, _} generics
 field-scatter_many generics = record {
   loop-value = λ now. Showing generics.T-Value.shows now.args.values now.value-iterator now.texts;
+}
+
+abbrev pub check-good_defaults {𝓁} : check-good_defaults-given {𝓁, _}
+check-good_defaults = record {
+  loop-at = λ now. good_defaults (drop now.at now.args.options.now) ≡ good_defaults now.args.options.now;
+  loop-at-measure = λ now. length now.options - now.at;
+}
+
+abbrev pub names-length {𝓁} : names-length-given {𝓁, _}
+names-length = record { loop-at = λ _. ⊤; loop-at-measure = λ now. length now.text - now.at }
+
+abbrev pub names-dashes {𝓁} : (generics : _) → names-dashes-given {𝓁, _} generics
+names-dashes generics = record {
+  loop-at = λ now. length now.name ≡ generics.N;
+  loop-at-measure = λ now. length now.text - now.at;
 }

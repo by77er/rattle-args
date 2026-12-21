@@ -21,8 +21,8 @@ pub struct Stop {
     pub problem: Problem,
     /// The table of the program or the subcommand that this is about.
     pub table: Table,
-    /// The names of the subcommands that lead there, innermost first.
-    pub path: Vec<&'static [u8]>,
+    /// The subcommands that lead there, innermost first.
+    pub path: Vec<Named>,
 }
 
 /// The arguments of a program, or of one of its subcommands.
@@ -72,6 +72,17 @@ pub trait Commands: Drop {
 
     fn join(cases: Self::Cases) -> Self
         ensures { joins cases result };
+}
+
+/// For a subcommand with no arguments of its own.
+impl Args for () {
+    type Fields = ();
+
+    const TABLE: Table = Table { options: &[], commands: &[], version: "", about: "" };
+
+    fn split(self) {}
+
+    fn join(_fields: ()) {}
 }
 
 /// All the fields of a struct, from one of them on.
@@ -172,13 +183,13 @@ impl Fields for () {
 }
 
 impl<F: Field, R: Fields> Fields for (F, R) {
-    ghost fits_as = { shapes.pair_fits F-Field.takes_as R-Fields.fits_as };
+    ghost fits_as = { shapes.pair_fits F-Field.TAKES R-Fields.fits_as };
     ghost gathers = { shapes.PairGathers F-Field.gathers R-Fields.gathers };
     ghost scatters = { shapes.PairScatters F-Field.scatters R-Fields.scatters };
     ghost is_sound = { F-Field.is_sound × R-Fields.is_sound };
 
     fn fits(option: usize, table: &Table) -> bool {
-        option < table.options.len() && takes_like(table.options, option, F::takes()) && R::fits(option + 1, table)
+        option < table.options.len() && takes_like(table.options, option, F::TAKES) && R::fits(option + 1, table)
     }
 
     fn gather(option: usize, level: &Level<'_>) -> Result<(F, R), Stop> {
@@ -234,7 +245,9 @@ fn read_command<C: Commands>(level: &Level<'_>, command: usize, at: usize) -> Re
         Ok(cases) => Ok(C::join(cases)),
         Err(Stop { problem, table, path }) => {
             let mut path = path;
-            path.push(command_name(level.table.commands, command));
+            if command < level.table.commands.len() {
+                path.push(level.table.commands[command]);
+            }
             Err(Stop { problem, table, path })
         }
     }

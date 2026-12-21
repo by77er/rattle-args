@@ -118,6 +118,10 @@ sub_fits counts option table =
     both (eqb option (length table.options.now))
       (both (ltb 0 (length table.commands.now)) (counts (length table.commands.now)))
 
+abbrev pub found : Option table-Named → List table-Named
+found (Some command) = [ command ]
+found None = []
+
 mod _ {Self Cases : Type 0} (reads : ℕ → List (List ℕ) → ℕ → Result Cases shape-Stop → Type 0) (joins : Cases → Self → Type 0) where
   -- The subcommand gets every argument after its name. An error there says which subcommand it is in.
   abbrev pub ReadsCommand : shape-Level → (command at : ℕ) → Result Self shape-Stop → Type 0
@@ -125,8 +129,8 @@ mod _ {Self Cases : Type 0} (reads : ℕ → List (List ℕ) → ℕ → Result 
       cond (ltb at (length level.args.now))
         ((cases : Result Cases shape-Stop) × reads command level.args.now (at + 1) cases × elim cases [
           | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
-          | Err it ↦ (name : RefValue (List ℕ)) × (name.now ≡ command_name level.table.commands.now command)
-              × (result ≡ Err (record { problem = it.problem; table = it.table; path = it.path ++ [ name ] }))
+          | Err it ↦ result ≡ Err (record {
+              problem = it.problem; table = it.table; path = it.path ++ found (get_elem? level.table.commands.now command) })
         ])
         (result ≡ Err (stop BadTable level.table))
 

@@ -7,8 +7,8 @@ from Rattle.args.crate.needs {𝓁} use
 from Rattle.args.specs.Lemmas.OfCommands use level_back
 from Rattle.args.specs.Lemmas.OfLines use all_used_holds, in_table_holds, points_hold, rules_hold
 from Rattle.std.contracts use ffi-os_string-OsString-read-Hidden
+from RattleGenerated.Prelude use ◌≡◌
 from native.List use drop
-from std.Path use refl
 
 pub scan-scan-returns-clause-rules : scan-scan-returns-clause-rules-goal
 scan-scan-returns-clause-rules known =
@@ -35,6 +35,7 @@ pub shape-there_and_back-returns :
 shape-there_and_back-returns generics known sound =
     let a = generics.A-Args in
     let fields = generics.A-Fields-Fields in
+    let same : known.deref.result.now ≡ known.write_all-args.result = grind only (known.deref.ensures.value) in
     level_back a.TABLE fields.fits_as fields.gathers fields.scatters fields.is_sound fields.back a.splits a.joins sound
-      known.args.options known.write_all-args.result known.write_all-args.result 0 known.read_from.result known.write_all-args.ensures.value refl
+      known.args.options known.write_all-args.result known.deref.result.now 0 known.read_from.result known.write_all-args.ensures.value same
       known.read_from.ensures.value

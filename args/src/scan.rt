@@ -55,7 +55,7 @@ pub struct Line {
     pub command: Option<(usize, usize)>,
 }
 
-fn find_long(options: &[Opt], name: &[u8]) -> Option<usize>
+const fn find_long(options: &[Opt], name: &[u8]) -> Option<usize>
     ensures { result ≡ grammar.find_long options.now name.now 0 }
 {
     let mut at = 0;
@@ -69,7 +69,7 @@ fn find_long(options: &[Opt], name: &[u8]) -> Option<usize>
     None
 }
 
-fn find_short(options: &[Opt], letter: u8) -> Option<usize>
+const fn find_short(options: &[Opt], letter: u8) -> Option<usize>
     ensures { result ≡ grammar.find_short options.now letter 0 }
 {
     let mut at = 0;
@@ -101,7 +101,7 @@ fn find_slot(options: &[Opt], slot: usize) -> Option<usize>
     None
 }
 
-pub fn find_command(commands: &[Named], name: &[u8]) -> Option<usize>
+pub const fn find_command(commands: &[Named], name: &[u8]) -> Option<usize>
     ensures { result ≡ grammar.find_command commands.now name.now 0 }
 {
     let mut at = 0;
@@ -115,7 +115,7 @@ pub fn find_command(commands: &[Named], name: &[u8]) -> Option<usize>
 }
 
 /// What `--name` stands for.
-pub fn long_meaning(table: &Table, name: &[u8]) -> Meaning
+pub const fn long_meaning(table: &Table, name: &[u8]) -> Meaning
     ensures { result ≡ grammar.long_meaning table.now name.now }
 {
     if bytes::same(name, b"help") {
@@ -131,7 +131,7 @@ pub fn long_meaning(table: &Table, name: &[u8]) -> Meaning
 }
 
 /// What the letter of `-n` stands for.
-pub fn short_meaning(table: &Table, letter: u8) -> Meaning
+pub const fn short_meaning(table: &Table, letter: u8) -> Meaning
     ensures { result ≡ grammar.short_meaning table.now letter }
 {
     if letter == b'h' {

@@ -6,11 +6,11 @@ from Rattle.args.specs.Lemmas.OfShapes use both_are, chosen, end_fits
 from Rattle.args.specs.Shapes use
     AllFit, CaseReads, CaseWrites, CasesBack, CommandIs, FieldsBack, Given, IsCommand, IsSame, LevelIsSound, MaybeSubGathers,
     MaybeSubScatters, PartsBack, Reads, ReadsCommand, SubGathers, SubScatters, Writes, no_parts, one_more, stop, sub_fits
+from Rattle.args.specs.Shapes use found as found_named
 from Rattle.args.specs.Grammar use scan
 from Rattle.args.specs.Tables use both, is_good
 from Rattle.args.specs.Writing use command_name, written
 from Rattle.args.types use MissingCommand, Open, scan-Line, shape-Level, shape-Stop, table-Named, table-Opt, table-Problem, table-Table, write-Parts
-from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤
 from native.Bool use eqb, ltb
 from native.List use drop, get_elem?, length, lengths
@@ -132,8 +132,8 @@ mod _ {Self Cases : Type 0} (reads : ℕ → List (List ℕ) → ℕ → Result 
       → (read : Result Cases shape-Stop) → read ≡ Ok cases → (result : Result Self shape-Stop)
       → elim read [
           | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
-          | Err it ↦ (name : RefValue (List ℕ)) × (name.now ≡ command_name level.table.commands.now command)
-              × (result ≡ Err (record { problem = it.problem; table = it.table; path = it.path ++ [ name ] }))
+          | Err it ↦ result ≡ Err (record {
+              problem = it.problem; table = it.table; path = it.path ++ found_named (get_elem? level.table.commands.now command) })
         ]
       → result ≡ Ok self
   read_joined same level command self cases split (Ok it) read result (other, join, is) =

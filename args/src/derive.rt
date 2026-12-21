@@ -1,0 +1,197 @@
+//! The derives. They only write a constant table and the two functions between a struct and its fields.
+
+/// Lets a struct be read from a program's arguments.
+///
+/// Each field is an option. A `bool` is a flag, an `Option` may be left out, a `Vec` takes any number, and anything else has to
+/// be given. A field's doc comment is its help. These say more about it, as in `#[arg(short, default = "4")]`:
+///
+/// - `short` or `short = 'j'`: it has a short name too, by default its first letter.
+/// - `long = "jobs"`: its long name, which is otherwise the field's own, with dashes. `long = ""` leaves it with none.
+/// - `default = "4"`: what stands for a value that isn't given.
+/// - `value_name = "N"`: what help calls its value.
+/// - `positional`: it goes by its place, and not by a name.
+/// - `subcommand`: it is an enum with `#[derive(Commands)]`, or an `Option` of one. It has to be the last field.
+///
+/// For the struct there is `#[command(version = "1.0", about = "Copies files.")]`. Without `about`, its doc comment is used,
+/// if that comes after the `#[derive(..)]`: a derive can't see what is above itself.
+#[macro_export]
+#[macro_derive(attributes(arg, command))]
+macro_rules! Args {
+    derive() ($(#[doc = $about:expr])* $(#[command($($of:tt)*)])? $(#[doc = $more:expr])* $vis:vis struct $name:ident { $($body:tt)* }) => {
+        $crate::Args!(@fields $name [concat!($($about, "\n",)* $($more, "\n",)* "")] [$($($of)*)?] [] $($body)*);
+    };
+
+    // Takes the fields one by one.
+    (@fields $name:ident $about:tt $of:tt [$($done:tt)*]) => {
+        $crate::Args!(@write $name $about $of [$($done)*] []);
+    };
+    (@fields $name:ident $about:tt $of:tt [$($done:tt)*]
+        $(#[doc = $doc:expr])* #[arg(subcommand)] $(#[doc = $more:expr])* $vis:vis $field:ident : Option<$commands:ty> $(,)?) => {
+        $crate::Args!(@write $name $about $of [$($done)*] [MaybeSub $field $commands]);
+    };
+    (@fields $name:ident $about:tt $of:tt [$($done:tt)*]
+        $(#[doc = $doc:expr])* #[arg(subcommand)] $(#[doc = $more:expr])* $vis:vis $field:ident : $commands:ty $(,)?) => {
+        $crate::Args!(@write $name $about $of [$($done)*] [Sub $field $commands]);
+    };
+    (@fields $name:ident $about:tt $of:tt [$($done:tt)*]
+        $(#[doc = $doc:expr])* $(#[arg($($attr:tt)*)])? $(#[doc = $more:expr])* $vis:vis $field:ident : $type:ty $(, $($rest:tt)*)?) => {
+        $crate::Args!(@fields $name $about $of
+            [$($done)* { $field ($type) (concat!($($doc, "\n",)* $($more, "\n",)* "")) [$($($attr)*)?] }] $($($rest)*)?);
+    };
+
+    (@write $name:ident [$about:expr] [$($of:tt)*] [$({ $field:ident ($type:ty) ($help:expr) [$($attr:tt)*] })*]
+        [$($kind:ident $sub:ident $commands:ty)?]) => {
+        const _: () = {
+            const TABLE: $crate::table::Table = $crate::table::Table {
+                options: &[$($crate::table::Opt {
+                    long: $crate::Args!(@long $field $($attr)*),
+                    short: $crate::Args!(@short $field $($attr)*),
+                    positional: $crate::Args!(@positional $($attr)*),
+                    takes: <$type as $crate::field::Field>::TAKES,
+                    default: $crate::Args!(@default $($attr)*),
+                    value_name: $crate::Args!(@value_name $($attr)*),
+                    help: $help,
+                }),*],
+                commands: $crate::Args!(@commands $($commands)?),
+                version: $crate::Args!(@version $($of)*),
+                about: $crate::Args!(@about [$about] $($of)*),
+            };
+            const CHECKED: () = $crate::check::checked(&TABLE);
+            $($crate::Args!(@known $($attr)*);)*
+            $crate::Args!(@known_of $($of)*);
+
+            impl $crate::Args for $name {
+                type Fields = $crate::Args!(@types [$($type,)*] $($crate::shape::$kind<$commands>)?);
+
+                const TABLE: $crate::table::Table = TABLE;
+
+                fn split(self) -> Self::Fields {
+                    let $name { $($field,)* $($sub)? } = self;
+                    $crate::Args!(@pack [$($field,)*] $($crate::shape::$kind($sub))?)
+                }
+
+                fn join(fields: Self::Fields) -> Self {
+                    let $crate::Args!(@pack [$($field,)*] $($crate::shape::$kind($sub))?) = fields;
+                    $name { $($field,)* $($sub)? }
+                }
+            }
+        };
+    };
+
+    // The fields as nested pairs, as types, values and patterns.
+    (@types []) => { () };
+    (@types [] $last:ty) => { $last };
+    (@types [$first:ty, $($rest:tt)*] $($last:tt)*) => { ($first, $crate::Args!(@types [$($rest)*] $($last)*)) };
+    (@pack []) => { () };
+    (@pack [] $($last:tt)+) => { $($last)+ };
+    (@pack [$first:ident, $($rest:tt)*] $($last:tt)*) => { ($first, $crate::Args!(@pack [$($rest)*] $($last)*)) };
+
+    (@commands) => { &[] };
+    (@commands $commands:ty) => { <$commands as $crate::Commands>::COMMANDS };
+
+    // What each attribute says.
+    (@long $field:ident long = $name:literal $($rest:tt)*) => { $name.as_bytes() };
+    (@long $field:ident $skip:tt $($rest:tt)*) => { $crate::Args!(@long $field $($rest)*) };
+    (@long $field:ident) => { &$crate::names::dashes::<{ $crate::names::length(stringify!($field)) }>(stringify!($field)) };
+    (@short $field:ident short = $letter:literal $($rest:tt)*) => { $letter as u8 };
+    (@short $field:ident short $($rest:tt)*) => { $crate::names::first_letter(stringify!($field)) };
+    (@short $field:ident $skip:tt $($rest:tt)*) => { $crate::Args!(@short $field $($rest)*) };
+    (@short $field:ident) => { 0 };
+    (@positional positional $($rest:tt)*) => { true };
+    (@positional $skip:tt $($rest:tt)*) => { $crate::Args!(@positional $($rest)*) };
+    (@positional) => { false };
+    (@default default = $value:literal $($rest:tt)*) => { Some($value) };
+    (@default $skip:tt $($rest:tt)*) => { $crate::Args!(@default $($rest)*) };
+    (@default) => { None };
+    (@value_name value_name = $value:literal $($rest:tt)*) => { $value };
+    (@value_name $skip:tt $($rest:tt)*) => { $crate::Args!(@value_name $($rest)*) };
+    (@value_name) => { "" };
+    (@version version = $value:literal $($rest:tt)*) => { $value };
+    (@version $skip:tt $($rest:tt)*) => { $crate::Args!(@version $($rest)*) };
+    (@version) => { "" };
+    (@about [$about:expr] about = $value:literal $($rest:tt)*) => { $value };
+    (@about [$about:expr] $skip:tt $($rest:tt)*) => { $crate::Args!(@about [$about] $($rest)*) };
+    (@about [$about:expr]) => { $about };
+
+    // Refuses the attributes that there aren't, so that a typo isn't silent.
+    (@known) => {};
+    (@known short = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
+    (@known short $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
+    (@known long = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
+    (@known default = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
+    (@known value_name = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
+    (@known positional $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
+    (@known $($other:tt)*) => { compile_error!(concat!("no such option attribute: ", stringify!($($other)*))); };
+    (@known_of) => {};
+    (@known_of version = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known_of $($($rest)*)?); };
+    (@known_of about = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known_of $($($rest)*)?); };
+    (@known_of $($other:tt)*) => { compile_error!(concat!("no such command attribute: ", stringify!($($other)*))); };
+}
+
+/// Lets an enum be a program's subcommands.
+///
+/// Each variant is one. It has no fields, or one, whose type is a struct with `#[derive(Args)]`. Its doc comment is its help,
+/// and its name is the variant's, as in `add-user` for `AddUser`, unless `#[command(name = "..")]` says otherwise.
+#[macro_export]
+#[macro_derive(attributes(command))]
+macro_rules! Commands {
+    derive() ($(#[$of:meta])* $vis:vis enum $name:ident { $($body:tt)* }) => {
+        $crate::Commands!(@cases $name [] [] $($body)*);
+    };
+
+    // Takes the variants one by one. The dots count those before.
+    (@cases $name:ident [$($done:tt)*] [$($dot:tt)*]) => {
+        $crate::Commands!(@write $name [$($done)*] [$($dot)*]);
+    };
+    (@cases $name:ident [$($done:tt)*] [$($dot:tt)*]
+        $(#[doc = $doc:expr])* $(#[command($($attr:tt)*)])? $(#[doc = $more:expr])* $case:ident ($args:ty $(,)?) $(, $($rest:tt)*)?) => {
+        $crate::Commands!(@cases $name
+            [$($done)* { $case ($args) (concat!($($doc, "\n",)* $($more, "\n",)* "")) [$($($attr)*)?] [$($dot)*] (it) ($name::$case(it)) }]
+            [$($dot)* .] $($($rest)*)?);
+    };
+    (@cases $name:ident [$($done:tt)*] [$($dot:tt)*]
+        $(#[doc = $doc:expr])* $(#[command($($attr:tt)*)])? $(#[doc = $more:expr])* $case:ident $(, $($rest:tt)*)?) => {
+        $crate::Commands!(@cases $name
+            [$($done)* { $case (()) (concat!($($doc, "\n",)* $($more, "\n",)* "")) [$($($attr)*)?] [$($dot)*] (()) ($name::$case) }]
+            [$($dot)* .] $($($rest)*)?);
+    };
+
+    (@write $name:ident [$({ $case:ident ($args:ty) ($about:expr) [$($attr:tt)*] $at:tt ($($it:tt)*) ($($whole:tt)*) })*] $end:tt) => {
+        const _: () = {
+            $($crate::Commands!(@known $($attr)*);)*
+
+            impl $crate::Commands for $name {
+                type Cases = $crate::Commands!(@types $($args,)*);
+
+                const COMMANDS: &'static [$crate::table::Named] = &[$($crate::table::Named {
+                    name: $crate::Commands!(@name $case $($attr)*),
+                    about: $about,
+                }),*];
+
+                fn split(self) -> Self::Cases {
+                    match self {
+                        $($($whole)* => $crate::Commands!(@at $at $crate::shape::Case::This($($it)*)),)*
+                    }
+                }
+
+                fn join(cases: Self::Cases) -> Self {
+                    match cases {
+                        $($crate::Commands!(@at $at $crate::shape::Case::This($($it)*)) => $($whole)*,)*
+                        $crate::Commands!(@at $end never) => match never {},
+                    }
+                }
+            }
+        };
+    };
+
+    (@types) => { $crate::shape::NoCase };
+    (@types $first:ty, $($rest:tt)*) => { $crate::shape::Case<$first, $crate::Commands!(@types $($rest)*)> };
+    (@at [] $($inner:tt)*) => { $($inner)* };
+    (@at [. $($dot:tt)*] $($inner:tt)*) => { $crate::shape::Case::Later($crate::Commands!(@at [$($dot)*] $($inner)*)) };
+
+    (@name $case:ident name = $name:literal $($rest:tt)*) => { $name.as_bytes() };
+    (@name $case:ident) => { &$crate::names::dashes::<{ $crate::names::length(stringify!($case)) }>(stringify!($case)) };
+    (@known) => {};
+    (@known name = $name:literal $(,)?) => {};
+    (@known $($other:tt)*) => { compile_error!(concat!("no such subcommand attribute: ", stringify!($($other)*))); };
+}

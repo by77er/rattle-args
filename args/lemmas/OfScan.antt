@@ -387,7 +387,8 @@ pub scan_back : (table : table-Table) (parts : write-Parts) (args : List (List �
     → (line : scan-Line) × (scan table Open 0 from [] (drop from args) ≡ Ok line) × Given 0 line.given parts.values
       × CommandIs (record { table = table; line = line; args = record { now = args } }) parts.command
 scan_back table parts args from good fit (inl none) are =
-    let goods = both_are (good_options table 0 table.options.now) (good_commands table.commands.now 0 table.commands.now) good in
+    let goods = both_are (good_options table 0 table.options.now) _ good in
+    let commands_good = (both_are (good_commands table.commands.now 0 table.commands.now) _ goods.1).0 in
     let options = options_written table.options.now parts.values in
     let first = from_options 0 from table.options.now parts.values in
     let (slot_at, read) = scan_marked table (from + length options) parts.values first fit goods.0 in
@@ -399,13 +400,14 @@ scan_back table parts args from good fit (inl none) are =
         pick_both wanted first (from_words 0 slot_at table.options.now parts.values))
     , ((λ _. refl), λ command own _ is. absurd (grind only (is, none))) )
 scan_back table parts args from good fit (inr (command, own, inside, is)) are =
-    let goods = both_are (good_options table 0 table.options.now) (good_commands table.commands.now 0 table.commands.now) good in
+    let goods = both_are (good_options table 0 table.options.now) _ good in
+    let commands_good = (both_are (good_commands table.commands.now 0 table.commands.now) _ goods.1).0 in
     let options = options_written table.options.now parts.values in
     let first = from_options 0 from table.options.now parts.values in
     let name = command_name table.commands.now command in
     let some : 0 < length table.commands.now = omega (inside) in
     let (no_word, no_given) = no_words table 0 0 table.options.now parts.values some goods.0 in
-    let (plain, first_found) = command_found table.commands.now 0 table.commands.now command goods.1 inside in
+    let (plain, first_found) = command_found table.commands.now 0 table.commands.now command commands_good inside in
     let found : find_command table.commands.now name 0 ≡ Some command = first_found ∙ ap Some (omega) in
     let same : drop from args ≡ options ++ name ∷ own = grind only (are, is, no_word) in
     ( record { given = first; command = Some (command, from + length options) }
@@ -415,7 +417,7 @@ scan_back table parts args from good fit (inr (command, own, inside, is)) are =
     , given_all 0 from 0 table.options.now parts.values fit _ (λ wanted _.
         grind only (ap (pick wanted) no_given, pick_nothing wanted, append-nil (pick wanted first)))
     , ((λ none. absurd (grind only (is, none))), λ other its other_inside other_is.
-        let (_, other_found) = command_found table.commands.now 0 table.commands.now other goods.1 other_inside in
+        let (_, other_found) = command_found table.commands.now 0 table.commands.now other commands_good other_inside in
         ( from + length options
         , grind only (command_same command other name (command_name table.commands.now other) own its table.commands.now
               (sym is ∙ other_is) found other_found)

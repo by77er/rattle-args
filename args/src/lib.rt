@@ -5,10 +5,15 @@
 #![never_panics]
 
 mod bytes;
-mod check;
+pub mod check;
+pub mod derive;
 pub mod field;
+pub mod names;
 pub mod scan;
 pub mod shape;
 pub mod table;
 pub mod value;
 pub mod write;
+
+pub use shape::{Args, Commands, there_and_back};
+pub use value::Value;

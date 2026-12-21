@@ -9,7 +9,6 @@ use crate::table::{Problem, Takes};
 use crate::value::Value;
 
 pub trait Field: Drop {
-    ghost takes_as: { types.table-Takes };
     /// What a field becomes: by the option's place, its default, and what was given for it.
     ghost gathers: { ℕ → Option (List ℕ) → List types.scan-Given → Result Self types.table-Problem → Type 0 };
     /// The values that a field is written with. A flag that is there has one, which is empty.
@@ -17,10 +16,10 @@ pub trait Field: Drop {
     /// Whether what its values write is read back.
     ghost is_sound: { Type 0 };
     /// The law of a round trip, for one field.
-    ghost back: { fields.Back takes_as gathers scatters is_sound };
+    ghost back: { fields.Back TAKES gathers scatters is_sound };
 
-    fn takes() -> Takes
-        ensures { result ≡ takes_as };
+    /// How many values it takes.
+    const TAKES: Takes;
 
     fn gather(option: usize, default: Option<&'static str>, given: Vec<Given>) -> Result<Self, Problem>
         ensures { gathers option (fields.text_of default) given result };
@@ -37,14 +36,11 @@ fn again(given: &[Given]) -> Option<usize>
 }
 
 impl Field for bool {
-    ghost takes_as = { types.Nothing };
     ghost gathers = { fields.GathersFlag };
     ghost scatters = { fields.ScattersFlag };
     ghost is_sound = { ⊤ };
 
-    fn takes() -> Takes {
-        Takes::Nothing
-    }
+    const TAKES: Takes = Takes::Nothing;
 
     fn gather(option: usize, _default: Option<&'static str>, given: Vec<Given>) -> Result<bool, Problem> {
         match again(&given) {
@@ -63,14 +59,11 @@ impl Field for bool {
 }
 
 impl<T: Value> Field for T {
-    ghost takes_as = { types.One };
     ghost gathers = { fields.GathersOne T-Value.reads };
     ghost scatters = { fields.ScattersOne T-Value.shows };
     ghost is_sound = { fields.IsSound T-Value.shows T-Value.reads };
 
-    fn takes() -> Takes {
-        Takes::One
-    }
+    const TAKES: Takes = Takes::One;
 
     fn gather(option: usize, default: Option<&'static str>, given: Vec<Given>) -> Result<T, Problem> {
         match again(&given) {
@@ -102,14 +95,11 @@ impl<T: Value> Field for T {
 }
 
 impl<T: Value> Field for Option<T> {
-    ghost takes_as = { types.Maybe };
     ghost gathers = { fields.GathersMaybe T-Value.reads };
     ghost scatters = { fields.ScattersMaybe T-Value.shows };
     ghost is_sound = { fields.IsSound T-Value.shows T-Value.reads };
 
-    fn takes() -> Takes {
-        Takes::Maybe
-    }
+    const TAKES: Takes = Takes::Maybe;
 
     fn gather(option: usize, _default: Option<&'static str>, given: Vec<Given>) -> Result<Option<T>, Problem> {
         match again(&given) {
@@ -162,14 +152,11 @@ fn scatter_many<T: Value>(values: Vec<T>) -> Vec<Vec<u8>>
 }
 
 impl<T: Value> Field for Vec<T> {
-    ghost takes_as = { types.Many };
     ghost gathers = { fields.GathersMany T-Value.reads };
     ghost scatters = { fields.ScattersMany T-Value.shows };
     ghost is_sound = { fields.IsSound T-Value.shows T-Value.reads };
 
-    fn takes() -> Takes {
-        Takes::Many
-    }
+    const TAKES: Takes = Takes::Many;
 
     fn gather(option: usize, _default: Option<&'static str>, given: Vec<Given>) -> Result<Vec<T>, Problem> {
         gather_many(option, &given)

@@ -5,7 +5,7 @@ from Rattle.args.specs.Fields use IsSound
 from Rattle.args.specs.Values use ReadsInteger, ReadsNatural, ReadsText, ShowsInteger, ShowsNatural, ShowsText
 from Rattle.core.specs.Lemmas.Numbers.Decimal use is_numeral
 from Rattle.core.specs.Lemmas.Text.Characters use utf8_of_ascii
-from Rattle.core.specs.Numbers.Decimal use AreDigits, ReadsAsInteger, of_integer, of_natural
+from Rattle.core.specs.Numbers.Decimal use AreDigits, ReadsAs, ReadsAsInteger, of_integer, of_natural
 from Rattle.core.specs.Text.Str use IsAscii
 from Rattle.core.specs.Text.Utf8 use IsUtf8
 from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
@@ -32,7 +32,7 @@ minus_small text are (suc i) byte inside is = digits_small text are i byte (omeg
 pub natural_sound : (most : ℕ) → IsSound (ShowsNatural most) (ReadsNatural most)
 natural_sound most value text result (are, small) reads =
     let numeral = is_numeral value in
-    (reads value).1 (subst (λ text. IsUtf8 text × _ × value ≤ most) (sym are)
+    (reads value).1 (subst (λ text. IsUtf8 text × ReadsAs text value × value ≤ most) (sym are)
       (utf8_of_ascii (of_natural value) (digits_small (of_natural value) numeral.1), inl numeral, small))
 
 integer_utf8 : (value : ℤ) → IsUtf8 (of_integer value)

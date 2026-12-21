@@ -6,7 +6,7 @@ from Rattle.args.specs.Grammar use
     open_step, short_meaning, step, word
 from Rattle.args.specs.Shapes use pick
 from Rattle.args.specs.Tables use
-    both, good_commands, good_named, good_options, good_position, is_some, leads, none_later
+    both, good_commands, good_default, good_defaults, good_named, good_options, good_position, is_some, leads, none_later
 from Rattle.args.specs.Writing use options_written, spelled, words
 from Rattle.args.types use
     Asks, Enter, Fail, MissingValue, Names, Nobody, On, Open, UnknownLetter, Wants, Words, scan-Given, scan-Mode, table-Named, table-Opt, table-Table
@@ -189,3 +189,12 @@ step_wants table option asked slot at text = refl
 pub step_open : (table : table-Table) (slot at : ℕ) (text : List ℕ) → step table Open slot at text ≡ open_step table slot at text
 unfolding step
 step_open table slot at text = refl
+
+pub good_defaults_step : (option : table-Opt) (later : List table-Opt)
+    → good_defaults (option ∷ later) ≡ both (good_default option) (good_defaults later)
+unfolding good_defaults
+good_defaults_step option later = refl
+
+pub good_defaults_end : good_defaults [] ≡ true
+unfolding good_defaults
+good_defaults_end = refl

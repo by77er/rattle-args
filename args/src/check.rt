@@ -7,7 +7,7 @@ use crate::bytes;
 use crate::scan::{find_command, long_meaning, short_meaning, Meaning};
 use crate::table::{Named, Opt, Table, Takes};
 
-fn names(meaning: Meaning, expected: usize) -> bool
+const fn names(meaning: Meaning, expected: usize) -> bool
     ensures { result ≡ tables.names meaning expected }
 {
     match meaning {
@@ -17,7 +17,7 @@ fn names(meaning: Meaning, expected: usize) -> bool
 }
 
 /// Whether its names can be written, and lead back to it.
-fn named(table: &Table, at: usize, option: &Opt) -> bool
+const fn named(table: &Table, at: usize, option: &Opt) -> bool
     ensures { result ≡ tables.good_named table.now at option.now }
 {
     let long = option.long;
@@ -28,7 +28,7 @@ fn named(table: &Table, at: usize, option: &Opt) -> bool
 }
 
 /// Whether no positional argument is among these, or none that has to be given.
-fn none_later(options: &[Opt], from: usize, only_needed: bool) -> bool
+const fn none_later(options: &[Opt], from: usize, only_needed: bool) -> bool
     requires { from ≤ length options.now }
     ensures { result ≡ tables.none_later only_needed (drop from options.now) }
 {
@@ -44,7 +44,7 @@ fn none_later(options: &[Opt], from: usize, only_needed: bool) -> bool
 }
 
 /// Whether it is clear which positional argument each word is.
-fn placed(options: &[Opt], at: usize) -> bool
+const fn placed(options: &[Opt], at: usize) -> bool
     requires { at < length options.now }
     ensures { result ≡ tables.good_place options.now at }
 {
@@ -55,7 +55,7 @@ fn placed(options: &[Opt], at: usize) -> bool
     }
 }
 
-fn good_options(table: &Table) -> bool
+const fn good_options(table: &Table) -> bool
     ensures { result ≡ tables.good_options table.now 0 table.now.options.now }
 {
     let mut at = 0;
@@ -73,7 +73,7 @@ fn good_options(table: &Table) -> bool
     true
 }
 
-fn good_commands(commands: &[Named]) -> bool
+const fn good_commands(commands: &[Named]) -> bool
     ensures { result ≡ tables.good_commands commands.now 0 commands.now }
 {
     let mut at = 0;
@@ -95,9 +95,141 @@ fn good_commands(commands: &[Named]) -> bool
     true
 }
 
+const fn good_default(option: &Opt) -> bool
+    ensures { result ≡ tables.good_default option.now }
+{
+    if option.default.is_none() {
+        true
+    } else {
+        match option.takes {
+            Takes::One => true,
+            _ => false,
+        }
+    }
+}
+
+const fn good_defaults(options: &[Opt]) -> bool
+    ensures { result ≡ tables.good_defaults options.now }
+{
+    let mut at = 0;
+    while at < options.len() {
+        if !good_default(&options[at]) {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
 /// Whether no two names are the same, all can be written, and it is clear which positional argument each word is.
-pub fn is_good(table: &Table) -> bool
+pub const fn is_good(table: &Table) -> bool
     ensures { result ≡ tables.is_good table.now }
 {
-    good_options(table) && good_commands(table.commands)
+    good_options(table) && (good_commands(table.commands) && good_defaults(table.options))
+}
+
+/// Stops the compiler if the table makes no sense. The derives call this, so a program with such a table doesn't compile. The
+/// name of the function that it stops in says what is wrong, since the compiler shows no more of a panic than that.
+#[partial]
+pub const fn checked(table: &Table)
+    ensures { tables.is_good table.now ≡ true }
+    panics_only_if { ¬ (tables.is_good table.now ≡ true) }
+{
+    if !is_good(table) {
+        refuse(table);
+    }
+}
+
+#[partial]
+const fn refuse(table: &Table) -> !
+    panics_only_if { ⊤ }
+{
+    let mut at = 0;
+    while at < table.options.len() {
+        let option = &table.options[at];
+        if !good_default(option) {
+            only_a_single_value_can_have_a_default();
+        }
+        if option.positional {
+            if table.commands.len() > 0 {
+                positional_arguments_and_subcommands_are_together();
+            }
+            if !placed(table.options, at) {
+                match option.takes {
+                    Takes::Nothing => a_flag_is_positional(),
+                    Takes::One => a_required_positional_argument_follows_one_with_a_default(),
+                    _ => only_the_last_positional_argument_can_be_optional_or_repeated(),
+                }
+            }
+        } else {
+            if option.long.len() == 0 && option.short == 0 {
+                an_option_has_no_name();
+            }
+            if option.long.len() > 0 {
+                if bytes::equals_sign(option.long) < option.long.len() {
+                    a_name_has_an_equals_sign();
+                }
+                match long_meaning(table, option.long) {
+                    Meaning::Asks { .. } => an_option_is_called_help_or_version(),
+                    Meaning::Names { option } => {
+                        if option != at {
+                            two_options_have_the_same_long_name();
+                        }
+                    }
+                    Meaning::Nobody => {}
+                }
+            }
+            if option.short != 0 {
+                if option.short == b'-' || option.short == b'=' {
+                    a_short_name_is_a_dash_or_an_equals_sign();
+                }
+                match short_meaning(table, option.short) {
+                    Meaning::Asks { .. } => a_short_name_is_the_h_of_help_or_the_v_of_version(),
+                    Meaning::Names { option } => {
+                        if option != at {
+                            two_options_have_the_same_short_name();
+                        }
+                    }
+                    Meaning::Nobody => {}
+                }
+            }
+        }
+        at += 1;
+    }
+    let mut at = 0;
+    while at < table.commands.len() {
+        if bytes::dashed(table.commands[at].name) {
+            a_subcommand_starts_with_a_dash();
+        }
+        at += 1;
+    }
+    two_subcommands_have_the_same_name()
+}
+
+macro_rules! reasons {
+    ($($name:ident)*) => {$(
+        #[partial]
+        const fn $name() -> !
+            panics_only_if { ⊤ }
+        {
+            panic!("this program's options make no sense")
+        }
+    )*};
+}
+
+reasons! {
+    only_a_single_value_can_have_a_default
+    positional_arguments_and_subcommands_are_together
+    a_flag_is_positional
+    a_required_positional_argument_follows_one_with_a_default
+    only_the_last_positional_argument_can_be_optional_or_repeated
+    an_option_has_no_name
+    a_name_has_an_equals_sign
+    an_option_is_called_help_or_version
+    two_options_have_the_same_long_name
+    a_short_name_is_a_dash_or_an_equals_sign
+    a_short_name_is_the_h_of_help_or_the_v_of_version
+    two_options_have_the_same_short_name
+    a_subcommand_starts_with_a_dash
+    two_subcommands_have_the_same_name
 }

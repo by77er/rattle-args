@@ -1,0 +1,446 @@
+//! What a program says instead of running: its help, its version, or what is wrong with its arguments.
+
+use std::ffi::OsString;
+use std::string::String;
+use std::vec::Vec;
+
+use crate::bytes;
+use crate::shape::Stop;
+use crate::table::{Named, Opt, Problem, Table, Takes};
+
+fn lossy(text: &[u8]) -> String {
+    String::from_utf8_lossy(text).into_owned()
+}
+
+/// Documentation on one line.
+fn flowing(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+/// What stands for an option's value, as in `<JOBS>`.
+fn value_of(option: &Opt) -> String {
+    let mut out = String::from("<");
+    if option.value_name.is_empty() {
+        for letter in lossy(option.long).chars() {
+            out.push(if letter == '-' { '_' } else { letter.to_ascii_uppercase() });
+        }
+        if option.long.is_empty() {
+            out.push_str("VALUE");
+        }
+    } else {
+        out.push_str(option.value_name);
+    }
+    out.push('>');
+    out
+}
+
+/// What messages call an option.
+fn name_of(option: &Opt) -> String {
+    if option.positional {
+        return value_of(option);
+    }
+    let mut out = String::from("-");
+    if option.long.len() > 0 {
+        out.push('-');
+        out.push_str(&lossy(option.long));
+    } else {
+        out.push(char::from(option.short));
+    }
+    out
+}
+
+fn name_at(table: &Table, option: usize) -> String {
+    if option < table.options.len() { name_of(&table.options[option]) } else { String::new() }
+}
+
+fn has_value(option: &Opt) -> bool {
+    match option.takes {
+        Takes::Nothing => false,
+        _ => true,
+    }
+}
+
+/// Whether two names differ by one letter, or by two that are swapped.
+fn is_near(one: &[u8], other: &[u8]) -> bool {
+    let mut one = one;
+    let mut other = other;
+    while one.len() > 0 && other.len() > 0 && one[0] == other[0] {
+        one = &one[1..];
+        other = &other[1..];
+    }
+    while one.len() > 0 && other.len() > 0 && one[one.len() - 1] == other[other.len() - 1] {
+        one = &one[..one.len() - 1];
+        other = &other[..other.len() - 1];
+    }
+    if one.len() == 2 && other.len() == 2 {
+        one[0] == other[1] && one[1] == other[0]
+    } else {
+        one.len() < 2 && other.len() < 2
+    }
+}
+
+fn suggest(out: &mut String, before: &str, name: &[u8]) {
+    out.push_str("; did you mean '");
+    out.push_str(before);
+    out.push_str(&lossy(name));
+    out.push('\'');
+}
+
+fn suggest_option(out: &mut String, table: &Table, name: &[u8]) {
+    for option in table.options {
+        if !option.positional && option.long.len() > 1 && is_near(option.long, name) {
+            suggest(out, "--", option.long);
+            return;
+        }
+    }
+    if is_near(b"help", name) {
+        suggest(out, "--", b"help");
+    } else if table.version.len() > 0 && is_near(b"version", name) {
+        suggest(out, "--", b"version");
+    }
+}
+
+fn suggest_command(out: &mut String, table: &Table, name: &[u8]) {
+    for command in table.commands {
+        if command.name.len() > 1 && is_near(command.name, name) {
+            suggest(out, "", command.name);
+            return;
+        }
+    }
+}
+
+/// An argument as people can read it: in quotes if it has spaces or nothing at all, and with no control characters.
+fn shown(arg: &[u8]) -> String {
+    let mut text = String::new();
+    let mut plain = arg.len() > 0;
+    for letter in lossy(arg).chars() {
+        if letter == ' ' {
+            plain = false;
+        }
+        text.push(if letter.is_control() { '\u{FFFD}' } else { letter });
+    }
+    if plain {
+        text
+    } else {
+        let mut quoted = String::from("'");
+        quoted.push_str(&text);
+        quoted.push('\'');
+        quoted
+    }
+}
+
+fn argument(args: &[OsString], at: usize) -> &[u8] {
+    if at < args.len() { args[at].as_os_str().as_bytes() } else { b"" }
+}
+
+/// Adds this many of a letter.
+fn repeat(out: &mut String, letter: char, count: usize) {
+    for _ in 0..count {
+        out.push(letter);
+    }
+}
+
+fn width(text: &str) -> usize {
+    text.chars().count()
+}
+
+/// The command line, with a mark under the argument that is wrong.
+fn point(out: &mut String, program: &str, args: &[OsString], at: usize) {
+    if at >= args.len() {
+        return;
+    }
+    let mut before = String::from("  ");
+    before.push_str(program);
+    let mut index: usize = 0;
+    for arg in args {
+        if index == at {
+            before.push(' ');
+            out.push_str("\n\n");
+            out.push_str(&before);
+        } else if index < at {
+            before.push(' ');
+            before.push_str(&shown(arg.as_os_str().as_bytes()));
+        } else {
+            out.push(' ');
+        }
+        if index >= at {
+            out.push_str(&shown(arg.as_os_str().as_bytes()));
+        }
+        index = index.saturating_add(1);
+    }
+    out.push('\n');
+    repeat(out, ' ', width(&before));
+    repeat(out, '^', width(&shown(argument(args, at))));
+}
+
+/// The name in `--name=value`.
+fn long_name(arg: &[u8]) -> &[u8] {
+    if arg.len() < 2 {
+        return arg;
+    }
+    let name = &arg[2..];
+    &name[..bytes::equals_sign(name)]
+}
+
+/// What is wrong, and the argument that it is about.
+fn explain(problem: Problem, table: &Table, args: &[OsString]) -> (String, Option<usize>) {
+    let mut out = String::from("error: ");
+    let at = match problem {
+        Problem::Help | Problem::Version => None,
+        Problem::UnknownOption { at } => {
+            out.push_str("there is no option '--");
+            out.push_str(&lossy(long_name(argument(args, at))));
+            out.push('\'');
+            suggest_option(&mut out, table, long_name(argument(args, at)));
+            Some(at)
+        }
+        Problem::UnknownLetter { at, letter } => {
+            out.push_str("there is no option '-");
+            if letter < 128 {
+                out.push(char::from(letter));
+            } else {
+                out.push('\u{FFFD}');
+            }
+            out.push('\'');
+            Some(at)
+        }
+        Problem::UnwantedValue { at, option } => {
+            out.push('\'');
+            out.push_str(&name_at(table, option));
+            out.push_str("' takes no value");
+            Some(at)
+        }
+        Problem::MissingValue { at, option } => {
+            out.push('\'');
+            out.push_str(&name_at(table, option));
+            out.push_str("' needs a value");
+            Some(at)
+        }
+        Problem::Unexpected { at } => {
+            out.push_str("nothing more was expected here");
+            Some(at)
+        }
+        Problem::UnknownCommand { at } => {
+            out.push_str("there is no subcommand '");
+            out.push_str(&lossy(argument(args, at)));
+            out.push('\'');
+            suggest_command(&mut out, table, argument(args, at));
+            Some(at)
+        }
+        Problem::Repeated { at, option } => {
+            out.push('\'');
+            out.push_str(&name_at(table, option));
+            out.push_str("' can be given only once");
+            Some(at)
+        }
+        Problem::BadValue { at, option } => {
+            out.push_str("this isn't a good value for '");
+            out.push_str(&name_at(table, option));
+            out.push('\'');
+            Some(at)
+        }
+        Problem::Missing { option } => {
+            out.push('\'');
+            out.push_str(&name_at(table, option));
+            out.push_str("' has to be given");
+            None
+        }
+        Problem::MissingCommand => {
+            out.push_str("a subcommand has to be given");
+            None
+        }
+        Problem::BadDefault { option } => {
+            out.push_str("this program has a default for '");
+            out.push_str(&name_at(table, option));
+            out.push_str("' that can't be read, which is a mistake in the program");
+            None
+        }
+        Problem::BadTable => {
+            out.push_str("this program describes its options wrongly, which is a mistake in the program");
+            None
+        }
+    };
+    (out, at)
+}
+
+fn usage(out: &mut String, program: &str, table: &Table) {
+    out.push_str("Usage: ");
+    out.push_str(program);
+    out.push_str(" [OPTIONS]");
+    for option in table.options {
+        let is_needed = match option.takes {
+            Takes::One => option.default.is_none(),
+            _ => false,
+        };
+        if option.positional || is_needed {
+            out.push(' ');
+            if !is_needed {
+                out.push('[');
+            }
+            out.push_str(&name_of(option));
+            if !option.positional {
+                out.push(' ');
+                out.push_str(&value_of(option));
+            }
+            if !is_needed {
+                out.push(']');
+            }
+            if let Takes::Many = option.takes {
+                out.push_str("...");
+            }
+        }
+    }
+    if table.commands.len() > 0 {
+        out.push_str(" <COMMAND>");
+    }
+    out.push('\n');
+}
+
+#[derive(Drop)]
+struct Row {
+    left: String,
+    right: String,
+}
+
+/// A heading, and two columns below it.
+fn rows(out: &mut String, heading: &str, rows: &[Row]) {
+    if rows.is_empty() {
+        return;
+    }
+    out.push('\n');
+    out.push_str(heading);
+    out.push('\n');
+    let mut widest: usize = 0;
+    for row in rows {
+        let this = width(&row.left);
+        if this > widest {
+            widest = this;
+        }
+    }
+    for row in rows {
+        out.push_str("  ");
+        out.push_str(&row.left);
+        if !row.right.is_empty() {
+            repeat(out, ' ', widest.saturating_sub(width(&row.left)).saturating_add(2));
+            out.push_str(&row.right);
+        }
+        out.push('\n');
+    }
+}
+
+fn row_of(option: &Opt) -> Row {
+    let mut left = String::new();
+    if option.positional {
+        left.push_str(&value_of(option));
+    } else {
+        if option.short != 0 {
+            left.push('-');
+            left.push(char::from(option.short));
+            if option.long.len() > 0 {
+                left.push_str(", ");
+            }
+        } else {
+            left.push_str("    ");
+        }
+        if option.long.len() > 0 {
+            left.push_str("--");
+            left.push_str(&lossy(option.long));
+        }
+        if has_value(option) {
+            left.push(' ');
+            left.push_str(&value_of(option));
+        }
+    }
+    let mut right = flowing(option.help);
+    if let Some(default) = option.default {
+        if !right.is_empty() {
+            right.push(' ');
+        }
+        right.push_str("[default: ");
+        right.push_str(default);
+        right.push(']');
+    }
+    Row { left, right }
+}
+
+fn help(program: &str, table: &Table, about: &str) -> String {
+    let mut out = flowing(about);
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    usage(&mut out, program, table);
+    let mut commands = Vec::new();
+    for command in table.commands {
+        commands.push(Row { left: lossy(command.name), right: flowing(command.about) });
+    }
+    rows(&mut out, "Commands:", &commands);
+    let mut places = Vec::new();
+    let mut options = Vec::new();
+    for option in table.options {
+        if option.positional {
+            places.push(row_of(option));
+        } else {
+            options.push(row_of(option));
+        }
+    }
+    options.push(Row { left: String::from("-h, --help"), right: String::from("Shows this help") });
+    if table.version.len() > 0 {
+        options.push(Row { left: String::from("-V, --version"), right: String::from("Shows the version") });
+    }
+    rows(&mut out, "Arguments:", &places);
+    rows(&mut out, "Options:", &options);
+    out
+}
+
+/// The program with the subcommands that lead to where it stopped.
+fn full_name(program: &str, path: &[Named]) -> String {
+    let mut name = String::new();
+    for command in path {
+        let mut longer = String::from(" ");
+        longer.push_str(&lossy(command.name));
+        longer.push_str(&name);
+        name = longer;
+    }
+    let mut full = String::from(program);
+    full.push_str(&name);
+    full
+}
+
+/// What to show for a `Stop`, where `args` are the arguments that were read, without the program's name.
+pub fn message(stop: &Stop, program: &str, args: &[OsString]) -> String {
+    let table = &stop.table;
+    let name = full_name(program, &stop.path);
+    match stop.problem {
+        Problem::Help => {
+            let about = if table.about.is_empty() && stop.path.len() > 0 { stop.path[0].about } else { table.about };
+            help(&name, table, about)
+        }
+        Problem::Version => {
+            let mut out = name;
+            out.push(' ');
+            out.push_str(table.version);
+            out.push('\n');
+            out
+        }
+        _ => {
+            let (mut out, at) = explain(stop.problem, table, args);
+            if let Some(at) = at {
+                point(&mut out, program, args, at);
+            }
+            out.push_str("\n\n");
+            usage(&mut out, &name, table);
+            out.push_str("For more, try '--help'.\n");
+            out
+        }
+    }
+}

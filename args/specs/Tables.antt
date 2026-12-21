@@ -71,5 +71,15 @@ good_commands all at (command ∷ later) =
     cond (both (not (dashed command.name.now)) (leads (find_command all command.name.now 0) at))
       (good_commands all (at + 1) later) false
 
+-- Only what takes exactly one value can have a default.
+abbrev pub good_default : table-Opt → Bool
+good_default option = either (not (is_some option.default)) (elim option.takes [ One ↦ true | _ ↦ false ])
+
+unfoldable pub good_defaults : List table-Opt → Bool
+good_defaults [] = true
+good_defaults (option ∷ later) = both (good_default option) (good_defaults later)
+
 abbrev pub is_good : table-Table → Bool
-is_good table = both (good_options table 0 table.options.now) (good_commands table.commands.now 0 table.commands.now)
+is_good table =
+    both (good_options table 0 table.options.now)
+      (both (good_commands table.commands.now 0 table.commands.now) (good_defaults table.options.now))

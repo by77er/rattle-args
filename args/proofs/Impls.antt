@@ -34,10 +34,10 @@ shape-impl-Fields-for-back = end_back
 
 pub shape-impl-Fields-for-F-R-back {𝓁} : (F R : Type 0) (F-Drop : ops-Drop-Members {𝓁, 𝓁} F) (F-Field : field-Field-Members F F-Drop)
     (R-Drop : ops-Drop-Members {𝓁, 𝓁} R) (R-Fields : shape-Fields-Members R R-Drop)
-    → FieldsBack (pair_fits F-Field.takes_as R-Fields.fits_as) (PairGathers F-Field.gathers R-Fields.gathers)
+    → FieldsBack (pair_fits F-Field.TAKES R-Fields.fits_as) (PairGathers F-Field.gathers R-Fields.gathers)
         (PairScatters F-Field.scatters R-Fields.scatters) (F-Field.is_sound × R-Fields.is_sound)
 shape-impl-Fields-for-F-R-back F R _ f _ r =
-    pair_back f.takes_as f.gathers f.scatters f.is_sound f.back r.fits_as r.gathers r.scatters r.is_sound r.back
+    pair_back f.TAKES f.gathers f.scatters f.is_sound f.back r.fits_as r.gathers r.scatters r.is_sound r.back
 
 pub shape-impl-Fields-for-Sub-C-back {𝓁} : (C C-Cases : Type 0) (C-Drop : ops-Drop-Members {𝓁, 𝓁} C)
     (C-Cases-Drop : ops-Drop-Members {𝓁, 𝓁} C-Cases) (C-Cases-Cases : shape-Cases-Members C-Cases C-Cases-Drop)

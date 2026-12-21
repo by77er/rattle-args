@@ -1,0 +1,53 @@
+//! The names of options and subcommands, made from those of fields and variants while a program compiles.
+
+/// Whether a name like `r#type` was written, which the compiler gives with its mark.
+const fn start(text: &[u8]) -> usize {
+    if text.len() > 2 && text[0] == b'r' && text[1] == b'#' { 2 } else { 0 }
+}
+
+/// How long the name is that `dashes` makes.
+pub const fn length(text: &str) -> usize {
+    let text = text.as_bytes();
+    let mut at = start(text);
+    let mut length: usize = 0;
+    let mut first = true;
+    while at < text.len() {
+        if text[at].is_ascii_uppercase() && !first {
+            length = length.saturating_add(1);
+        }
+        length = length.saturating_add(1);
+        first = false;
+        at += 1;
+    }
+    length
+}
+
+/// `very_verbose` and `VeryVerbose` as `very-verbose`.
+pub const fn dashes<const N: usize>(text: &str) -> [u8; N] {
+    let text = text.as_bytes();
+    let mut name = [0; N];
+    let mut to = 0;
+    let mut at = start(text);
+    let mut first = true;
+    while at < text.len() && to < N {
+        let letter = text[at];
+        if letter.is_ascii_uppercase() && !first {
+            name[to] = b'-';
+            to += 1;
+        }
+        if to < N {
+            name[to] = if letter == b'_' { b'-' } else { letter.to_ascii_lowercase() };
+            to += 1;
+        }
+        first = false;
+        at += 1;
+    }
+    name
+}
+
+/// The first letter of a name.
+pub const fn first_letter(text: &str) -> u8 {
+    let text = text.as_bytes();
+    let at = start(text);
+    if at < text.len() { text[at].to_ascii_lowercase() } else { 0 }
+}
