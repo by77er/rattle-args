@@ -1,6 +1,7 @@
 //! Writes options as arguments, in one standard form.
 
 ghost { use Rattle.args.specs.Writing as writing };
+ghost { from std.List use map };
 
 use std::ffi::OsString;
 use std::vec::Vec;
@@ -15,26 +16,63 @@ pub struct Parts {
     pub command: Vec<OsString>,
 }
 
+/// Its name after the first dash.
+fn named(option: &Opt) -> Vec<u8>
+    ensures { result ≡ writing.named option.now }
+{
+    let mut text = Vec::new();
+    if option.long.len() > 0 {
+        text.push(b'-');
+        text.append(&mut option.long.to_vec());
+    } else {
+        text.push(option.short);
+    }
+    text
+}
+
+fn ending(takes: Takes, value: &[u8]) -> Vec<u8>
+    ensures { result ≡ writing.ending takes value.now }
+{
+    let mut text = Vec::new();
+    match takes {
+        Takes::Nothing => {}
+        _ => {
+            text.push(b'=');
+            text.append(&mut value.to_vec());
+        }
+    }
+    text
+}
+
 /// An option with one value, as one argument.
 fn spelled(option: &Opt, value: &[u8]) -> Vec<u8>
     ensures { result ≡ writing.spelled option.now value.now }
 {
     let mut text = Vec::new();
     text.push(b'-');
-    if option.long.len() > 0 {
-        text.push(b'-');
-        text.extend_from_slice(option.long);
-    } else {
-        text.push(option.short);
-    }
-    match option.takes {
-        Takes::Nothing => {}
-        _ => {
-            text.push(b'=');
-            text.extend_from_slice(value);
-        }
-    }
+    text.append(&mut named(option));
+    text.append(&mut ending(option.takes, value));
     text
+}
+
+fn put_values(option: &Opt, values: &[Vec<u8>], out: &mut Vec<OsString>)
+    ensures { out.new ≡ out.old ++ map (writing.spelled option.now) values.now }
+{
+    let mut left = values;
+    while left.len() > 0 {
+        out.push(OsString::from_vec(spelled(option, &left[0])));
+        left = &left[1..];
+    }
+}
+
+fn put_texts(values: &[Vec<u8>], out: &mut Vec<OsString>)
+    ensures { out.new ≡ out.old ++ values.now }
+{
+    let mut left = values;
+    while left.len() > 0 {
+        out.push(OsString::from_vec(left[0].as_slice().to_vec()));
+        left = &left[1..];
+    }
 }
 
 fn put_options(options: &[Opt], values: &[Vec<Vec<u8>>], out: &mut Vec<OsString>)
@@ -44,11 +82,7 @@ fn put_options(options: &[Opt], values: &[Vec<Vec<u8>>], out: &mut Vec<OsString>
     let mut rest = values;
     while left.len() > 0 && rest.len() > 0 {
         if !left[0].positional {
-            let mut own = rest[0].as_slice();
-            while own.len() > 0 {
-                out.push(OsString::from_vec(spelled(&left[0], &own[0])));
-                own = &own[1..];
-            }
+            put_values(&left[0], &rest[0], out);
         }
         left = &left[1..];
         rest = &rest[1..];
@@ -62,11 +96,7 @@ fn put_words(options: &[Opt], values: &[Vec<Vec<u8>>], out: &mut Vec<OsString>)
     let mut rest = values;
     while left.len() > 0 && rest.len() > 0 {
         if left[0].positional {
-            let mut own = rest[0].as_slice();
-            while own.len() > 0 {
-                out.push(OsString::from_vec(own[0].as_slice().to_vec()));
-                own = &own[1..];
-            }
+            put_texts(&rest[0], out);
         }
         left = &left[1..];
         rest = &rest[1..];

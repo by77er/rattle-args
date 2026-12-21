@@ -4,7 +4,8 @@ from Rattle.args.types use
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌≡◌, ⊤, ◌⊎◌
 from std.Bool use Bool, false, true
-from std.List use List, [], map, ◌∷◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from native.List use drop
 
 abbrev pub text_of : Option (RefValue (List ℕ)) → Option (List ℕ)
 text_of (Some text) = Some text.now
@@ -63,12 +64,19 @@ mod _ {T : Type 0} (reads : List ℕ → Option T → Type 0) where
   AllRead [] (_ ∷ _) = ⊥
   AllRead (_ ∷ _) [] = ⊥
 
+  -- What is left to read, from the one at `at` on, is all that `values` is short of.
+  abbrev pub Reading : List scan-Given → ℕ → List T → Type 0
+  Reading given at values = (rest : List T) → AllRead (drop at given) rest → AllRead given (values ++ rest)
+
   -- The first that can't be read is the error.
   unfoldable pub FirstBad : ℕ → List scan-Given → table-Problem → Type 0
   FirstBad option [] _ = ⊥
   FirstBad option (one ∷ given) problem =
       (reads one.value None × (problem ≡ BadValue one.at option))
       ⊎ ((value : T) × reads one.value (Some value) × FirstBad option given problem)
+
+  abbrev pub NoneBad : ℕ → List scan-Given → ℕ → Type 0
+  NoneBad option given at = (problem : table-Problem) → FirstBad option (drop at given) problem → FirstBad option given problem
 
   abbrev pub GathersMany : ℕ → Option (List ℕ) → List scan-Given → Result (List T) table-Problem → Type 0
   GathersMany option _ given (Ok values) = AllRead given values
@@ -91,6 +99,9 @@ mod _ {T : Type 0} (shows : T → List ℕ → Type 0) where
   -- Whatever `show` writes for a value, `read` gives that value back.
   abbrev pub IsSound : (reads : List ℕ → Option T → Type 0) → Type 0
   IsSound reads = (value : T) (text : List ℕ) (result : Option T) → shows value text → reads text result → result ≡ Some value
+
+  abbrev pub Showing : List T → List T → List (List ℕ) → Type 0
+  Showing values left texts = (rest : List (List ℕ)) → ScattersMany left rest → ScattersMany values (texts ++ rest)
 
 -- ---- The law
 

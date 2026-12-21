@@ -140,7 +140,7 @@ open_step table slot at (a ∷ b ∷ later) =
 open_step table slot at text = bare table slot at text
 
 -- What the argument `text`, the `at`th, leads to.
-abbrev pub step : table-Table → scan-Mode → (slot at : ℕ) → List ℕ → scan-Step
+unfoldable pub step : table-Table → scan-Mode → (slot at : ℕ) → List ℕ → scan-Step
 step table Words slot at text = word table Words slot at text
 step table (Wants option asked) slot at text =
     cond (dashed text) (Fail (MissingValue asked option)) (On [ given option at text ] Open slot)

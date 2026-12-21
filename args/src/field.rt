@@ -136,6 +136,31 @@ impl<T: Value> Field for Option<T> {
     }
 }
 
+fn gather_many<T: Value>(option: usize, given: &[Given]) -> Result<Vec<T>, Problem>
+    ensures { fields.GathersMany T-Value.reads option None given.now result }
+{
+    let mut values = Vec::new();
+    let mut at = 0;
+    while at < given.len() {
+        match T::read(&given[at].value) {
+            Some(value) => values.push(value),
+            None => return Err(Problem::BadValue { at: given[at].at, option }),
+        }
+        at += 1;
+    }
+    Ok(values)
+}
+
+fn scatter_many<T: Value>(values: Vec<T>) -> Vec<Vec<u8>>
+    ensures { fields.ScattersMany T-Value.shows values result }
+{
+    let mut texts = Vec::new();
+    for value in values {
+        texts.push(value.show());
+    }
+    texts
+}
+
 impl<T: Value> Field for Vec<T> {
     ghost takes_as = { types.Many };
     ghost gathers = { fields.GathersMany T-Value.reads };
@@ -147,23 +172,10 @@ impl<T: Value> Field for Vec<T> {
     }
 
     fn gather(option: usize, _default: Option<&'static str>, given: Vec<Given>) -> Result<Vec<T>, Problem> {
-        let mut values = Vec::new();
-        let mut at = 0;
-        while at < given.len() {
-            match T::read(&given[at].value) {
-                Some(value) => values.push(value),
-                None => return Err(Problem::BadValue { at: given[at].at, option }),
-            }
-            at += 1;
-        }
-        Ok(values)
+        gather_many(option, &given)
     }
 
     fn scatter(self) -> Vec<Vec<u8>> {
-        let mut values = Vec::new();
-        for value in self {
-            values.push(value.show());
-        }
-        values
+        scatter_many(self)
     }
 }

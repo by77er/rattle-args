@@ -2,13 +2,19 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.args.crate.given use
     bytes-equals_sign-given, bytes-same-given, scan-find_command-given, scan-find_long-given, scan-find_short-given,
-    scan-find_slot-given, scan-letters-given, scan-scan-given
+    scan-find_slot-given, scan-letters-given, scan-scan-given, check-good_commands-given, check-good_options-given,
+    check-none_later-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
+    write-put_words-given
 from Rattle.args.specs.Bytes use equals_sign, same
+from Rattle.args.specs.Fields use NoneBad, Reading, Showing
 from Rattle.args.specs.Grammar use find_command, find_long, find_short, find_slot, letters, scan
+from Rattle.args.specs.Shapes use pick
+from Rattle.args.specs.Tables use good_commands, good_options, none_later
+from Rattle.args.specs.Writing use options_written, spelled, words
 from Rattle.args.types use Open
 from RattleGenerated.Prelude use ◌≡◌, ◌≤◌, ◌+◌, ◌-◌
 from native.List use drop, length
-from std.List use []
+from std.List use [], map, ◌++◌
 
 abbrev pub bytes-same {𝓁} : bytes-same-given {𝓁, _}
 bytes-same = record {
@@ -61,8 +67,74 @@ scan-letters = record {
 
 abbrev pub scan-scan {𝓁} : scan-scan-given {𝓁, _}
 scan-scan = record {
-  loop-at = λ now. (scan now.args.table.now now.mode now.slot now.at now.given (drop now.at now.args.args.now)
-        ≡ scan now.args.table.now Open 0 now.args.from [] (drop now.args.from now.args.args.now))
-      × (now.slot ≤ now.at);
+  loop-at = λ now. scan now.args.table.now now.mode now.slot now.at now.given (drop now.at now.args.args.now)
+      ≡ scan now.args.table.now Open 0 now.args.from [] (drop now.args.from now.args.args.now);
   loop-at-measure = λ now. length now.args-2 - now.at;
+}
+
+abbrev pub check-none_later {𝓁} : check-none_later-given {𝓁, _}
+check-none_later = record {
+  loop-at = λ now. (none_later now.args.only_needed (drop now.at now.args.options.now)
+        ≡ none_later now.args.only_needed (drop now.args.from now.args.options.now))
+      × (now.at ≤ length now.args.options.now);
+  loop-at-measure = λ now. length now.options - now.at;
+}
+
+abbrev pub check-good_options {𝓁} : check-good_options-given {𝓁, _}
+check-good_options = record {
+  loop-at = λ now. good_options now.args.table.now now.at (drop now.at now.args.table.now.options.now)
+      ≡ good_options now.args.table.now 0 now.args.table.now.options.now;
+  loop-at-measure = λ now. length now.table.options.now - now.at;
+}
+
+abbrev pub check-good_commands {𝓁} : check-good_commands-given {𝓁, _}
+check-good_commands = record {
+  loop-at = λ now. good_commands now.args.commands.now now.at (drop now.at now.args.commands.now)
+      ≡ good_commands now.args.commands.now 0 now.args.commands.now;
+  loop-at-measure = λ now. length now.commands - now.at;
+}
+
+abbrev pub shape-pick {𝓁} : shape-pick-given {𝓁, _}
+shape-pick = record {
+  loop-left = λ now. now.picked ++ pick now.args.option now.left.now ≡ pick now.args.option now.args.given.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub write-put_values {𝓁} : write-put_values-given {𝓁, _}
+write-put_values = record {
+  loop-left = λ now. now.out.old ++ map (spelled now.args.option.now) now.left.now
+      ≡ now.args.out.old ++ map (spelled now.args.option.now) now.args.values.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub write-put_texts {𝓁} : write-put_texts-given {𝓁, _}
+write-put_texts = record {
+  loop-left = λ now. now.out.old ++ now.left.now ≡ now.args.out.old ++ now.args.values.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub write-put_options {𝓁} : write-put_options-given {𝓁, _}
+write-put_options = record {
+  loop-left = λ now. now.out.old ++ options_written now.left.now now.rest.now
+      ≡ now.args.out.old ++ options_written now.args.options.now now.args.values.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub write-put_words {𝓁} : write-put_words-given {𝓁, _}
+write-put_words = record {
+  loop-left = λ now. now.out.old ++ words now.left.now now.rest.now
+      ≡ now.args.out.old ++ words now.args.options.now now.args.values.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub field-gather_many {𝓁} : (generics : _) → field-gather_many-given {𝓁, _} generics
+field-gather_many generics = record {
+  loop-at = λ now. Reading generics.T-Value.reads now.args.given.now now.at now.values
+      × NoneBad generics.T-Value.reads now.args.option now.args.given.now now.at;
+  loop-at-measure = λ now. length now.given - now.at;
+}
+
+abbrev pub field-scatter_many {𝓁} : (generics : _) → field-scatter_many-given {𝓁, _} generics
+field-scatter_many generics = record {
+  loop-value = λ now. Showing generics.T-Value.shows now.args.values now.value-iterator now.texts;
 }

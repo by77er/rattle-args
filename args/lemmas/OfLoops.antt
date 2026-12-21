@@ -1,0 +1,51 @@
+-- What the loops over values keep, for `Vec` fields.
+from Prim.Native.Nat use suc
+from Rattle.args.specs.Fields use AllRead, FirstBad, GathersMany, NoneBad, Reading, ScattersMany, Showing
+from Rattle.args.specs.Lemmas.Steps use left_step
+from Rattle.args.types use BadValue, scan-Given, table-Problem
+from RattleGenerated.Prelude use Err, None, Ok, Option, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use drop, get_elem?, length, lengths
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌∙◌
+
+nothing_left : {A : Type 0} (all : List A) (at : ℕ) → length all ≤ at → drop at all ≡ []
+nothing_left all at far = grind (lengths, far)
+
+mod _ {T : Type 0} (reads : List ℕ → Option T → Type 0) (given : List scan-Given) where
+  pub reading_on : (at : ℕ) (values : List T) (one : scan-Given) (value : T) → Reading reads given at values
+      → get_elem? given at ≡ Some one → reads one.value (Some value) → Reading reads given (at + 1) (values ++ [ value ])
+  unfolding AllRead
+  reading_on at values one value before is read rest are =
+      subst (AllRead reads given) (sym (append_assoc values [ value ] rest))
+        (before (value ∷ rest) (subst (λ left. AllRead reads left (value ∷ rest)) (sym (left_step given at one is)) (read, are)))
+
+  pub none_bad_on : (option at : ℕ) (one : scan-Given) (value : T) → NoneBad reads option given at
+      → get_elem? given at ≡ Some one → reads one.value (Some value) → NoneBad reads option given (at + 1)
+  unfolding FirstBad
+  none_bad_on option at one value before is read problem bad =
+      before problem (subst (λ left. FirstBad reads option left problem) (sym (left_step given at one is)) (inr (value, read, bad)))
+
+  pub bad_here : (option at : ℕ) (one : scan-Given) → NoneBad reads option given at → get_elem? given at ≡ Some one
+      → reads one.value None → FirstBad reads option given (BadValue one.at option)
+  unfolding FirstBad
+  bad_here option at one before is read =
+      before (BadValue one.at option)
+        (subst (λ left. FirstBad reads option left (BadValue one.at option)) (sym (left_step given at one is)) (inl (read, refl)))
+
+  pub all_read_now : (at : ℕ) (values : List T) → Reading reads given at values → length given ≤ at → AllRead reads given values
+  unfolding AllRead
+  all_read_now at values before far =
+      subst (AllRead reads given) (append-nil values)
+        (before [] (subst (λ left. AllRead reads left []) (sym (nothing_left given at far)) tt))
+
+mod _ {T : Type 0} (shows : T → List ℕ → Type 0) (values : List T) where
+  pub showing_on : (value : T) (left : List T) (texts : List (List ℕ)) (text : List ℕ) → Showing shows values (value ∷ left) texts
+      → shows value text → Showing shows values left (texts ++ [ text ])
+  unfolding ScattersMany
+  showing_on value left texts text before shown rest are =
+      subst (ScattersMany shows values) (sym (append_assoc texts [ text ] rest)) (before (text ∷ rest) (shown, are))
+
+  pub all_shown : (texts : List (List ℕ)) → Showing shows values [] texts → ScattersMany shows values texts
+  unfolding ScattersMany
+  all_shown texts before = subst (ScattersMany shows values) (append-nil texts) (before [] tt)

@@ -4,7 +4,7 @@ from Rattle.args.specs.Bytes use equals_sign, same
 from RattleGenerated.Prelude use ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
 from native.Bool use eqb
 from native.List use drop, get_or, length, lengths
-from std.Bool use cond, false, true
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 from std.Path use refl
 
@@ -32,3 +32,9 @@ pub equals_sign-at : (text : List ℕ) → 0 < length text
 unfolding equals_sign
 equals_sign-at (a ∷ later) _ = refl
 equals_sign-at [] some = absurd (omega (some))
+
+pub same-apart : (one other : List ℕ) → ¬ (length one ≡ length other) → same one other ≡ false
+same-apart one other apart = by (same one other) refl where
+  by : (is : Bool) → same one other ≡ is → same one other ≡ false
+  by true is = absurd (apart (same-lengths one other is))
+  by false is = is

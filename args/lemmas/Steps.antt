@@ -1,0 +1,191 @@
+-- One step of each recursive function in the specs, for the proofs about loops.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Bytes use dashed, equals_sign, same
+from Rattle.args.specs.Grammar use
+    attached, find_command, find_long, find_short, find_slot, finish, given, is_flag, is_long, is_short, letters, scan,
+    open_step, short_meaning, step, word
+from Rattle.args.specs.Shapes use pick
+from Rattle.args.specs.Tables use
+    both, good_commands, good_named, good_options, good_position, is_some, leads, none_later
+from Rattle.args.specs.Writing use options_written, spelled, words
+from Rattle.args.types use
+    Asks, Enter, Fail, MissingValue, Names, Nobody, On, Open, UnknownLetter, Wants, Words, scan-Given, scan-Mode, table-Named, table-Opt, table-Table
+from RattleGenerated.Prelude use Err, None, Ok, Option, Some, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.Bool use eqb
+from native.List use drop, get_elem?, length
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Path use refl
+
+-- What is left of a list, from an element on.
+pub left_step : {A : Type 0} (all : List A) (at : ℕ) (it : A) → get_elem? all at ≡ Some it → drop at all ≡ it ∷ drop (at + 1) all
+left_step (one ∷ later) zero it is = grind (is)
+left_step (one ∷ later) (suc at) it is = grind (left_step later at it is)
+left_step [] at it is = grind (is)
+
+pub same_step : (a b : ℕ) (one other : List ℕ) → same (a ∷ one) (b ∷ other) ≡ cond (eqb a b) (same one other) false
+unfolding same
+same_step a b one other = refl
+
+pub same_end : same [] [] ≡ true
+unfolding same
+same_end = refl
+
+pub equals_sign_step : (a : ℕ) (later : List ℕ) → equals_sign (a ∷ later) ≡ cond (eqb a b'=') 0 (suc (equals_sign later))
+unfolding equals_sign
+equals_sign_step a later = refl
+
+pub equals_sign_end : equals_sign [] ≡ 0
+unfolding equals_sign
+equals_sign_end = refl
+
+pub find_long_step : (option : table-Opt) (later : List table-Opt) (name : List ℕ) (at : ℕ) → find_long (option ∷ later) name at ≡ cond (is_long option name) (Some at) (find_long later name (suc at))
+unfolding find_long
+find_long_step option later name at = refl
+
+pub find_long_end : (name : List ℕ) (at : ℕ) → find_long [] name at ≡ None
+unfolding find_long
+find_long_end name at = refl
+
+pub find_short_step : (option : table-Opt) (later : List table-Opt) (letter at : ℕ) → find_short (option ∷ later) letter at ≡ cond (is_short option letter) (Some at) (find_short later letter (suc at))
+unfolding find_short
+find_short_step option later letter at = refl
+
+pub find_short_end : (letter at : ℕ) → find_short [] letter at ≡ None
+unfolding find_short
+find_short_end letter at = refl
+
+less_one : (slot : ℕ) → suc slot - 1 ≡ slot
+less_one slot = omega
+
+pub find_slot_step : (option : table-Opt) (later : List table-Opt) (slot at : ℕ)
+    → find_slot (option ∷ later) slot at
+      ≡ cond option.positional (cond (eqb slot 0) (Some at) (find_slot later (slot - 1) (suc at))) (find_slot later slot (suc at))
+unfolding find_slot
+find_slot_step option later zero at = refl
+find_slot_step option later (suc slot) at = grind (less_one slot)
+
+slot_bounds : (options : List table-Opt) (slot at option : ℕ) → find_slot options slot at ≡ Some option
+    → (at + slot ≤ option) × (option < at + length options)
+unfolding find_slot
+slot_bounds [] slot at option is = grind (is)
+slot_bounds (one ∷ later) zero at option is = grind (is, slot_bounds later zero (suc at) option)
+slot_bounds (one ∷ later) (suc slot) at option is =
+    grind (is, slot_bounds later slot (suc at) option, slot_bounds later (suc slot) (suc at) option)
+
+pub slot_small : (options : List table-Opt) (slot option : ℕ) → find_slot options slot 0 ≡ Some option → slot < length options
+slot_small options slot option is = grind (slot_bounds options slot 0 option is)
+
+pub find_slot_end : (slot at : ℕ) → find_slot [] slot at ≡ None
+unfolding find_slot
+find_slot_end slot at = refl
+
+pub find_command_step : (command : table-Named) (later : List table-Named) (name : List ℕ) (at : ℕ) → find_command (command ∷ later) name at ≡ cond (same command.name.now name) (Some at) (find_command later name (suc at))
+unfolding find_command
+find_command_step command later name at = refl
+
+pub find_command_end : (name : List ℕ) (at : ℕ) → find_command [] name at ≡ None
+unfolding find_command
+find_command_end name at = refl
+
+pub letters_step : (table : table-Table) (slot at : ℕ) (before : List scan-Given) (letter : ℕ) (later : List ℕ) → letters table slot at before (letter ∷ later) ≡ elim (short_meaning table letter) [
+      | Asks problem ↦ Fail problem
+      | Nobody ↦ Fail (UnknownLetter at letter)
+      | Names option ↦
+          cond (is_flag table.options.now option)
+            (letters table slot at (before ++ [ given option at [] ]) later)
+            (attached before option slot at later)
+    ]
+unfolding letters
+letters_step table slot at before letter later = refl
+
+pub letters_end : (table : table-Table) (slot at : ℕ) (before : List scan-Given) → letters table slot at before [] ≡ On before Open slot
+unfolding letters
+letters_end table slot at before = refl
+
+pub scan_step : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (before : List scan-Given) (text : List ℕ) (later : List (List ℕ)) → scan table mode slot at before (text ∷ later) ≡ elim (step table mode slot at text) [
+      | Fail problem ↦ Err problem
+      | Enter command ↦ Ok (record { given = before; command = Some (command, at) })
+      | On more next after ↦ scan table next after (at + 1) (before ++ more) later
+    ]
+unfolding scan
+scan_step table mode slot at before text later = refl
+
+pub scan_end : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (before : List scan-Given) → scan table mode slot at before [] ≡ finish mode before
+unfolding scan
+scan_end table mode slot at before = refl
+
+pub pick_step : (option : ℕ) (one : scan-Given) (later : List scan-Given) → pick option (one ∷ later) ≡ cond (eqb one.option option) (one ∷ pick option later) (pick option later)
+unfolding pick
+pick_step option one later = refl
+
+pub pick_end : (option : ℕ) → pick option [] ≡ []
+unfolding pick
+pick_end option = refl
+
+pub none_later_step : (only_needed : Bool) (option : table-Opt) (later : List table-Opt) → none_later only_needed (option ∷ later) ≡ cond (both option.positional (not (both only_needed (is_some option.default)))) false (none_later only_needed later)
+unfolding none_later
+none_later_step only_needed option later = refl
+
+pub none_later_end : (only_needed : Bool) → none_later only_needed [] ≡ true
+unfolding none_later
+none_later_end only_needed = refl
+
+pub good_options_step : (table : table-Table) (at : ℕ) (option : table-Opt) (later : List table-Opt) → good_options table at (option ∷ later)
+      ≡ cond (cond option.positional (both (eqb (length table.commands.now) 0) (good_position (Some option) later))
+          (good_named table at option)) (good_options table (at + 1) later) false
+unfolding good_options
+good_options_step table at option later = refl
+
+pub good_options_end : (table : table-Table) (at : ℕ) → good_options table at [] ≡ true
+unfolding good_options
+good_options_end table at = refl
+
+pub good_commands_step : (all : List table-Named) (at : ℕ) (command : table-Named) (later : List table-Named) → good_commands all at (command ∷ later)
+      ≡ cond (both (not (dashed command.name.now)) (leads (find_command all command.name.now 0) at)) (good_commands all (at + 1) later) false
+unfolding good_commands
+good_commands_step all at command later = refl
+
+pub good_commands_end : (all : List table-Named) (at : ℕ) → good_commands all at [] ≡ true
+unfolding good_commands
+good_commands_end all at = refl
+
+pub options_written_step : (option : table-Opt) (later : List table-Opt) (values : List (List ℕ)) (rest : List (List (List ℕ))) → options_written (option ∷ later) (values ∷ rest)
+      ≡ cond option.positional [] (map (spelled option) values) ++ options_written later rest
+unfolding options_written
+options_written_step option later values rest = refl
+
+pub options_written_end : (options : List table-Opt) → options_written options [] ≡ []
+unfolding options_written
+options_written_end [] = refl
+options_written_end (_ ∷ _) = refl
+
+pub options_written_none : (rest : List (List (List ℕ))) → options_written [] rest ≡ []
+unfolding options_written
+options_written_none rest = refl
+
+pub words_step : (option : table-Opt) (later : List table-Opt) (values : List (List ℕ)) (rest : List (List (List ℕ))) → words (option ∷ later) (values ∷ rest) ≡ cond option.positional values [] ++ words later rest
+unfolding words
+words_step option later values rest = refl
+
+pub words_end : (options : List table-Opt) → words options [] ≡ []
+unfolding words
+words_end [] = refl
+words_end (_ ∷ _) = refl
+
+pub words_none : (rest : List (List (List ℕ))) → words [] rest ≡ []
+unfolding words
+words_none rest = refl
+
+pub step_words : (table : table-Table) (slot at : ℕ) (text : List ℕ) → step table Words slot at text ≡ word table Words slot at text
+unfolding step
+step_words table slot at text = refl
+
+pub step_wants : (table : table-Table) (option asked slot at : ℕ) (text : List ℕ) → step table (Wants option asked) slot at text
+      ≡ cond (dashed text) (Fail (MissingValue asked option)) (On [ given option at text ] Open slot)
+unfolding step
+step_wants table option asked slot at text = refl
+
+pub step_open : (table : table-Table) (slot at : ℕ) (text : List ℕ) → step table Open slot at text ≡ open_step table slot at text
+unfolding step
+step_open table slot at text = refl

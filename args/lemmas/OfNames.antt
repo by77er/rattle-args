@@ -5,7 +5,7 @@ from Rattle.args.specs.Grammar use attached, bare, find_command, given, is_flag,
     takes_nothing
 from Rattle.args.specs.Lemmas.OfShapes use both_are
 from Rattle.args.specs.Tables use both, either, good_named, names
-from Rattle.args.specs.Writing use spelled
+from Rattle.args.specs.Writing use ending, spelled
 from Rattle.args.types use
     Asks, Enter, Many, Maybe, Names, Nobody, Nothing, On, One, Open, scan-Meaning, table-Opt, table-Table, table-Takes
 from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
@@ -43,9 +43,6 @@ length_past name sign rest = grind (lengths)
 abbrev pub is_nothing : table-Takes → Bool
 is_nothing Nothing = true
 is_nothing _ = false
-
-abbrev pub ending : table-Takes → List ℕ → List ℕ
-ending takes value = elim takes [ Nothing ↦ [] | _ ↦ b'=' ∷ value ]
 
 by_letter : (empty none long dash sign short : Bool)
     → both (either (not empty) (not none)) (both (either empty long) (either none (both (not dash) (both (not sign) short)))) ≡ true

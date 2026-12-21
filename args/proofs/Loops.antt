@@ -1,0 +1,61 @@
+-- The loops of `Vec` fields.
+from RattleGenerated.Prelude use ThisTarget
+mod Loops {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.args.crate.needs {𝓁} use
+    field-gather_many-loop-at-preserved-goal, field-gather_many-returns-goal, field-gather_many-returns-in-None-goal,
+    field-scatter_many-loop-value-preserved-goal, field-scatter_many-returns-goal
+from Rattle.args.specs.Fields use NoneBad, Reading, Showing
+from Rattle.args.specs.Lemmas.OfLoops use all_read_now, all_shown, bad_here, none_bad_on, reading_on, showing_on
+from RattleGenerated.Prelude use None, Some, ℕ, ◌≡◌, ◌≤◌
+from native.List use length
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use subst, sym
+
+pub field-gather_many-returns-in-None : field-gather_many-returns-in-None-goal
+field-gather_many-returns-in-None generics known =
+    let reads = generics.T-Value.reads in
+    let read : reads known.element-given.value.value None =
+      grind only (known.read.ensures.value, known.deref.ensures.value, known.in-None.is) in
+    bad_here reads known.args.given.now known.args.option known.loop-at.at known.element-given.value known.loop-at.invariant.1
+      known.element-given.is read
+
+pub field-gather_many-loop-at-preserved : field-gather_many-loop-at-preserved-goal
+field-gather_many-loop-at-preserved generics known =
+    let reads = generics.T-Value.reads in
+    let one = known.element-given.value in
+    let value = known.in-Some.field-0 in
+    let read : reads one.value (Some value) =
+      grind only (known.read.ensures.value, known.deref.ensures.value, known.in-Some.is) in
+    let given = known.args.given.now in
+    let next = sym known.at.is in
+    ( subst (λ values. Reading reads given known.at.result values) (sym known.push.ensures.value)
+        (subst (λ at. Reading reads given at (known.loop-at.values ++ [ value ])) next
+          (reading_on reads given known.loop-at.at known.loop-at.values one value known.loop-at.invariant.0
+            known.element-given.is read))
+    , subst (NoneBad reads known.args.option given) next
+        (none_bad_on reads given known.args.option known.loop-at.at one value known.loop-at.invariant.1 known.element-given.is
+          read) )
+
+pub field-gather_many-returns : field-gather_many-returns-goal
+field-gather_many-returns generics known =
+    let far : length known.args.given.now ≤ known.loop-at.at = grind only (known.len.ensures.value, known.loop-at-test.is) in
+    all_read_now generics.T-Value.reads known.args.given.now known.loop-at.at known.loop-at.values known.loop-at.invariant.0 far
+
+pub field-scatter_many-loop-value-preserved : field-scatter_many-loop-value-preserved-goal
+field-scatter_many-loop-value-preserved generics known =
+    let shows = generics.T-Value.shows in
+    let values = known.args.values in
+    let steps : known.loop-value.value-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new =
+      grind only (known.next.ensures.value, known.in-Some.is) in
+    subst (Showing shows values known.borrow-next.new) (sym known.push.ensures.value)
+      (showing_on shows values known.in-Some.field-0 known.borrow-next.new known.loop-value.texts known.show.result
+        (subst (λ left. Showing shows values left known.loop-value.texts) steps known.loop-value.invariant)
+        known.show.ensures.value)
+
+pub field-scatter_many-returns : field-scatter_many-returns-goal
+field-scatter_many-returns generics known =
+    let shows = generics.T-Value.shows in
+    let values = known.args.values in
+    let ends : known.loop-value.value-iterator ≡ [] = grind only (known.next.ensures.value, known.in-None.is) in
+    all_shown shows values known.loop-value.texts
+      (subst (λ left. Showing shows values left known.loop-value.texts) ends known.loop-value.invariant)

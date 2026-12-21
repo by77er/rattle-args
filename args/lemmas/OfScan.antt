@@ -181,7 +181,7 @@ scan_values : (table : table-Table) (option at : ℕ) (one : table-Opt) (values 
     → good_named table option one ≡ true
     → scan table Open 0 at before (map (spelled one) values ++ tail)
       ≡ scan table Open 0 (at + length values) (before ++ givens option at values) tail
-unfolding AllEmpty givens
+unfolding AllEmpty givens step
 scan_values table option at one [] before tail _ is good = grind (append-nil before)
 scan_values table option at one (value ∷ later) before tail empty is good =
     take_step table Open 0 at before [ given option at value ] (spelled one value) (map (spelled one) later ++ tail) Open 0
@@ -236,12 +236,13 @@ line given = Ok (record { given = given; command = None })
 word_step : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (text : List ℕ)
     → find_slot table.options.now slot 0 ≡ Some option → get_elem? table.options.now option ≡ Some one
     → word table Words slot at text ≡ On [ given option at text ] Words (cond (takes_many (Some one)) slot (slot + 1))
+unfolding step
 word_step table option slot at one text found is = grind (found, is)
 
 scan_many : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (values : List (List ℕ)) (before : List scan-Given)
     → find_slot table.options.now slot 0 ≡ Some option → get_elem? table.options.now option ≡ Some one → one.takes ≡ Many
     → scan table Words slot at before values ≡ line (before ++ givens option at values)
-unfolding scan givens
+unfolding scan givens step
 scan_many table option slot at one [] before found is many = grind (append-nil before)
 scan_many table option slot at one (value ∷ later) before found is many =
     take_step table Words slot at before [ given option at value ] value later Words slot
@@ -258,7 +259,7 @@ scan_word : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (late
         → scan table Words (slot + 1) at before (words later rest) ≡ line (before ++ from_words (option + 1) at later rest))
     → scan table Words slot at before (values ++ words later rest)
       ≡ line (before ++ (givens option at values ++ from_words (option + 1) (at + length values) later rest))
-unfolding givens scan
+unfolding givens scan step
 scan_word table option slot at one later values rest before Nothing takes is found fits good after = absurd (grind only (takes, good))
 scan_word table option slot at one later values rest before One takes is found (value, only) good after =
     subst (λ values. scan table Words slot at before (values ++ words later rest)
@@ -306,7 +307,7 @@ scan_marked : (table : table-Table) (at : ℕ) (values : List (List (List ℕ)))
     → AllFit table.options.now values → good_options table 0 table.options.now ≡ true
     → (slot_at : ℕ) × (scan table Open 0 at before (after_mark (words table.options.now values))
         ≡ line (before ++ from_words 0 slot_at table.options.now values))
-unfolding scan
+unfolding scan step
 scan_marked table at values before fit good = by (words table.options.now values) refl where
   all : (at : ℕ) → scan table Words 0 at before (words table.options.now values)
       ≡ line (before ++ from_words 0 at table.options.now values)
@@ -352,7 +353,7 @@ enter_step table slot at command (_ ∷ _ ∷ _) some plain found = grind (some,
 scan_command : (table : table-Table) (at command : ℕ) (name : List ℕ) (own : List (List ℕ)) (before : List scan-Given)
     → 0 < length table.commands.now → dashed name ≡ false → find_command table.commands.now name 0 ≡ Some command
     → scan table Open 0 at before (name ∷ own) ≡ Ok (record { given = before; command = Some (command, at) })
-unfolding scan
+unfolding scan step
 scan_command table at command name own before some plain found = grind only (enter_step table 0 at command name some plain found)
 
 drop_none : {A : Type 0} (at : ℕ) → drop {A = A} at [] ≡ []

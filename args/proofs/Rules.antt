@@ -1,5 +1,18 @@
-from Rattle.args.specs.Lemmas.Bytes use equals_sign-within
+-- What the default tactic knows: lists, and one step of each recursive function in the specs.
+from Rattle.args.specs.Lemmas.Bytes use equals_sign-within, same-apart
+from Rattle.args.specs.Lemmas.Steps use
+    left_step, same_step, same_end, equals_sign_step, equals_sign_end, find_long_step, find_long_end, find_short_step,
+    find_short_end, find_slot_step, slot_small, step_words, step_wants, step_open, find_slot_end, find_command_step, find_command_end, letters_step,
+    letters_end, scan_step, scan_end, pick_step, pick_end, none_later_step, none_later_end, good_options_step,
+    good_options_end, good_commands_step, good_commands_end, options_written_step, options_written_end,
+    options_written_none, words_step, words_end, words_none
 from Rattle.core.specs.Lemmas.Auto use with_elements
 from std.List use append-nil, append_assoc
 
-pub ruleset ours = (with_elements, append_assoc, append-nil, equals_sign-within)
+pub ruleset ours = (
+  with_elements, append_assoc, append-nil, equals_sign-within, same-apart, left_step, same_step, same_end, equals_sign_step,
+  equals_sign_end, find_long_step, find_long_end, find_short_step, find_short_end, find_slot_step, slot_small, step_words, step_wants, step_open,
+  find_slot_end, find_command_step, find_command_end, letters_step, letters_end, scan_step, scan_end, pick_step,
+  pick_end, none_later_step, none_later_end, good_options_step, good_options_end, good_commands_step,
+  good_commands_end, options_written_step, options_written_end, options_written_none, words_step, words_end,
+  words_none)

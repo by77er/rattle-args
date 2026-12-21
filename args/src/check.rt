@@ -56,7 +56,7 @@ fn placed(options: &[Opt], at: usize) -> bool
 }
 
 fn good_options(table: &Table) -> bool
-    ensures { result ≡ tables.good_options table.now 0 table.options.now }
+    ensures { result ≡ tables.good_options table.now 0 table.now.options.now }
 {
     let mut at = 0;
     while at < table.options.len() {

@@ -1,2 +1,3 @@
+pub mod Loops
 pub mod Rules
 pub from Rattle.args.crate.proofs.Rules use ours as default_tactic
