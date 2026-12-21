@@ -241,7 +241,7 @@ files that are there already: Ask
 [0]
 
 $ copy \x1b[31m --\x1b[31m
-error: there is no option '--[31m'
+error: there is no option '--�[31m'
 
   copy �[31m --�[31m
              ^^^^^^^
