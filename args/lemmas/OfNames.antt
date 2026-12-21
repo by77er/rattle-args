@@ -7,7 +7,7 @@ from Rattle.args.specs.Lemmas.OfShapes use both_are
 from Rattle.args.specs.Tables use both, either, good_named, names
 from Rattle.args.specs.Writing use ending, spelled
 from Rattle.args.types use
-    Asks, Enter, Many, Maybe, Names, Nobody, Nothing, On, One, Open, scan-Meaning, table-Opt, table-Table, table-Takes
+    AtLeastOne, Asks, Enter, Many, Maybe, Names, Nobody, Nothing, On, One, Open, scan-Meaning, table-Opt, table-Table, table-Takes
 from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
 from native.Bool use eqb, ltb
 from native.List use drop, get_elem?, length, lengths, take
@@ -65,6 +65,7 @@ takes_flag Nothing = refl
 takes_flag One = refl
 takes_flag Maybe = refl
 takes_flag Many = refl
+takes_flag AtLeastOne = refl
 
 flag_of : (found : Option table-Opt) (one : table-Opt) → found ≡ Some one → takes_nothing found ≡ is_nothing one.takes
 flag_of (Some other) one is = grind only (is, takes_flag one.takes)
@@ -97,6 +98,7 @@ mod _ (table : table-Table) (slot at option : ℕ) where
   short_step short One value none dash names flag = grind only (short_value short value names flag, dash)
   short_step short Maybe value none dash names flag = grind only (short_value short value names flag, dash)
   short_step short Many value none dash names flag = grind only (short_value short value names flag, dash)
+  short_step short AtLeastOne value none dash names flag = grind only (short_value short value names flag, dash)
 
   long_step : (first : ℕ) (name : List ℕ) (takes : table-Takes) (value : List ℕ) → (takes ≡ Nothing → value ≡ [])
       → equals_sign (first ∷ name) ≡ length (first ∷ name) → long_meaning table (first ∷ name) ≡ Names option
@@ -106,6 +108,7 @@ mod _ (table : table-Table) (slot at option : ℕ) where
   long_step first name One value none ends names flag = long_value (first ∷ name) value ends names flag
   long_step first name Maybe value none ends names flag = long_value (first ∷ name) value ends names flag
   long_step first name Many value none ends names flag = long_value (first ∷ name) value ends names flag
+  long_step first name AtLeastOne value none ends names flag = long_value (first ∷ name) value ends names flag
 
   spell_step : (name : List ℕ) (short : ℕ) (takes : table-Takes) (value : List ℕ) → (takes ≡ Nothing → value ≡ [])
       → (is_empty name ≡ true → (eqb short b'-' ≡ false) × (short_meaning table short ≡ Names option))

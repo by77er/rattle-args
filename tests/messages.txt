@@ -134,7 +134,7 @@ For more, try '--help'.
 [2]
 
 $ copy -j many out
-error: this isn't a good value for '--jobs'
+error: this isn't a good value for '--jobs <N>'
 
   copy -j many out
           ^^^^
@@ -144,7 +144,7 @@ For more, try '--help'.
 [2]
 
 $ copy -j 4294967296 out
-error: this isn't a good value for '--jobs'
+error: this isn't a good value for '--jobs <N>'
 
   copy -j 4294967296 out
           ^^^^^^^^^^
@@ -184,7 +184,7 @@ For more, try '--help'.
 [2]
 
 $ copy --existing=maybe out
-error: this isn't a good value for '--existing'
+error: this isn't a good value for '--existing <WHAT>'
 
   copy --existing=maybe out
        ^^^^^^^^^^^^^^^^
@@ -194,7 +194,7 @@ For more, try '--help'.
 [2]
 
 $ copy --existing maybe
-error: this isn't a good value for '--existing'
+error: this isn't a good value for '--existing <WHAT>'
 
   copy --existing maybe
                   ^^^^^
@@ -224,7 +224,7 @@ For more, try '--help'.
 [2]
 
 $ copy --skip \udcff out
-error: this isn't a good value for '--skip'
+error: this isn't a good value for '--skip <ENDING>'
 
   copy --skip � out
               ^
@@ -263,9 +263,10 @@ Keeps a list of tasks.
 Usage: tasks [OPTIONS] <COMMAND>
 
 Commands:
-  add   Add a task
-  done  Mark a task as done
-  list  Show all tasks
+  add    Add a task
+  done   Mark a task as done
+  list   Show all tasks
+  label  Put labels on a task
 
 Options:
   -f, --file <FILE>  The file with the tasks [default: tasks.txt]
@@ -385,7 +386,7 @@ For more, try '--help'.
 [2]
 
 $ tasks add -p 256 x
-error: this isn't a good value for '--priority'
+error: this isn't a good value for '--priority <PRIORITY>'
 
   tasks add -p 256 x
                ^^^
@@ -415,6 +416,71 @@ $ tasks --file add
 error: a subcommand has to be given
 
 Usage: tasks [OPTIONS] <COMMAND>
+For more, try '--help'.
+[2]
+
+$ tasks label --help
+Put labels on a task
+
+Usage: tasks label [OPTIONS] --number <NUMBER> <LABEL>...
+
+Arguments:
+  <LABEL>  The labels to put on it
+
+Options:
+  -n, --number <NUMBER>  The task's number
+  -h, --help             Shows this help
+[0]
+
+$ tasks label -n 2
+error: '<LABEL>' has to be given
+
+Usage: tasks label [OPTIONS] --number <NUMBER> <LABEL>...
+For more, try '--help'.
+[2]
+
+$ tasks label -n 2 a b
+"tasks.txt": 2 has 2 labels
+[0]
+
+$ tasks label -n two a
+error: this isn't a good value for '--number <NUMBER>'
+
+  tasks label -n two a
+                 ^^^
+
+Usage: tasks label [OPTIONS] --number <NUMBER> <LABEL>...
+For more, try '--help'.
+[2]
+
+$ tasks done -n 0
+error: there's no task 0; the first is 1, and the last is -1
+
+Usage: tasks done [OPTIONS] --number <NUMBER>
+For more, try '--help'.
+[2]
+
+$ tasks label -n 0 -- -x --y
+error: there's no task 0; the first is 1, and the last is -1
+
+Usage: tasks label [OPTIONS] --number <NUMBER> <LABEL>...
+For more, try '--help'.
+[2]
+
+$ tasks -f x done -n=0
+error: there's no task 0; the first is 1, and the last is -1
+
+Usage: tasks done [OPTIONS] --number <NUMBER>
+For more, try '--help'.
+[2]
+
+$ copy -j x out
+error: this isn't a good value for '--jobs <N>'
+
+  copy -j x out
+          ^
+
+Usage: copy [OPTIONS] <FOLDER> [<FILE>]...
 For more, try '--help'.
 [2]
 

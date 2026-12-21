@@ -156,6 +156,7 @@ fn takes_like(options: &[Opt], option: usize, takes: Takes) -> bool
             (Takes::One, Takes::One) => true,
             (Takes::Maybe, Takes::Maybe) => true,
             (Takes::Many, Takes::Many) => true,
+            (Takes::AtLeastOne, Takes::AtLeastOne) => true,
             _ => false,
         }
     } else {

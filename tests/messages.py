@@ -17,6 +17,8 @@ LINES = [
     "tasks", "tasks --help", "tasks -V", "tasks add --help", "tasks list --help", "tasks list --version", "tasks add hello",
     "tasks -f x done -n=-3", "tasks -f x done -n -3", "tasks lst", "tasks help", "tasks -- list", "tasks list extra",
     "tasks done", "tasks add -p 1 -p 2 x", "tasks add -p 256 x", "tasks add", "tasks add one two", "tasks --file add",
+    "tasks label --help", "tasks label -n 2", "tasks label -n 2 a b", "tasks label -n two a", "tasks done -n 0",
+    "tasks label -n 0 -- -x --y", "tasks -f x done -n=0", "copy -j x out",
 ]
 
 

@@ -5,7 +5,7 @@ use std::string::String;
 use std::vec::Vec;
 
 use crate::bytes;
-use crate::shape::Stop;
+use crate::shape::{read_from, Args, Stop};
 use crate::table::{Named, Opt, Problem, Table, Takes};
 
 /// Text that a terminal can show: with no control characters, which could do anything there.
@@ -66,6 +66,16 @@ fn name_of(option: &Opt) -> String {
 
 fn name_at(table: &Table, option: usize) -> String {
     if option < table.options.len() { name_of(&table.options[option]) } else { String::new() }
+}
+
+/// What messages call an option with a value, as in `--dep <NAME=FILE>`.
+fn name_with_value(table: &Table, option: usize) -> String {
+    let mut out = name_at(table, option);
+    if option < table.options.len() && !table.options[option].positional && has_value(&table.options[option]) {
+        out.push(' ');
+        out.push_str(&value_of(&table.options[option]));
+    }
+    out
 }
 
 fn has_value(option: &Opt) -> bool {
@@ -246,7 +256,7 @@ fn explain(problem: Problem, table: &Table, args: &[OsString]) -> (String, Optio
         }
         Problem::BadValue { at, option } => {
             out.push_str("this isn't a good value for '");
-            out.push_str(&name_at(table, option));
+            out.push_str(&name_with_value(table, option));
             out.push('\'');
             Some(at)
         }
@@ -281,6 +291,7 @@ fn usage(out: &mut String, program: &str, table: &Table) {
     for option in table.options {
         let is_needed = match option.takes {
             Takes::One => option.default.is_none(),
+            Takes::AtLeastOne => true,
             _ => false,
         };
         if option.positional || is_needed {
@@ -296,8 +307,9 @@ fn usage(out: &mut String, program: &str, table: &Table) {
             if !is_needed {
                 out.push(']');
             }
-            if let Takes::Many = option.takes {
-                out.push_str("...");
+            match option.takes {
+                Takes::Many | Takes::AtLeastOne => out.push_str("..."),
+                _ => {}
             }
         }
     }
@@ -415,6 +427,72 @@ fn full_name(program: &str, path: &[Named]) -> String {
     let mut full = String::from(program);
     full.push_str(&name);
     full
+}
+
+/// These arguments with `--help` after them.
+fn with_help(args: &[OsString]) -> Vec<OsString> {
+    let mut probe = Vec::new();
+    let mut at = 0;
+    while at < args.len() {
+        probe.push(OsString::from_vec(args[at].as_os_str().as_bytes().to_vec()));
+        at += 1;
+    }
+    probe.push(OsString::from_vec(b"--help".to_vec()));
+    probe
+}
+
+/// Where the last `--` before `end` is, plus 1, or 0 if there is none.
+fn after_last_mark(args: &[OsString], end: usize) -> usize
+    requires { end ≤ length args.now }
+    ensures { result ≤ end }
+{
+    let mut cut = end;
+    while cut > 0 && args[cut - 1].as_os_str().as_bytes() != b"--" {
+        cut -= 1;
+    }
+    cut
+}
+
+/// The table of the subcommand that these arguments lead to, and the subcommands on the way, innermost first.
+///
+/// It reads the arguments again with `--help` after them, which stops in the subcommand that they end in. After a `--`, that
+/// would be a positional argument, so it tries again in front of each `--`, from the last on. If all of that reads, it gives the
+/// program's own table.
+fn place_of<A: Args>(args: &[OsString]) -> (Table, Vec<Named>) {
+    let mut end = args.len();
+    let mut going = true;
+    while going {
+        if let Err(Stop { problem: Problem::Help, table, path }) = read_from::<A>(&with_help(&args[..end]), 0) {
+            return (table, path);
+        }
+        let cut = after_last_mark(args, end);
+        if cut == 0 {
+            going = false;
+        } else {
+            end = cut - 1;
+        }
+    }
+    (A::TABLE, Vec::new())
+}
+
+/// The rest of a program's own error: its usage, for the subcommand that the arguments lead to, and where to look for more.
+fn after_error<A: Args>(program: &str, args: &[OsString]) -> String {
+    let (table, path) = place_of::<A>(args);
+    let mut out = String::from("\n\n");
+    usage(&mut out, &full_name(program, &path), &table);
+    out.push_str("For more, try '--help'.\n");
+    out
+}
+
+/// A mistake that the program found itself, after its arguments were read, in the words of the errors that this library
+/// writes. `args` are the arguments, without the program's name.
+pub fn error_message<A: Args>(program: &str, args: &[OsString], text: &str) -> String
+    ensures { (rest : List ℕ) × (result ≡ [ b'e', b'r', b'r', b'o', b'r', b':', b' ' ] ++ (text.now ++ rest)) }
+{
+    let mut out = String::from("error: ");
+    out.push_str(text);
+    out.push_str(&after_error::<A>(program, args));
+    out
 }
 
 /// What to show for a `Stop`, where `args` are the arguments that were read, without the program's name.

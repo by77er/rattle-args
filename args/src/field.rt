@@ -2,11 +2,45 @@
 
 ghost { use Rattle.args.specs.Fields as fields };
 
+use std::marker::Model;
 use std::vec::Vec;
 
 use crate::scan::Given;
 use crate::table::{Problem, Takes};
 use crate::value::Value;
+
+/// A repeated option or positional argument that has to be given at least once. Help shows it as needed.
+#[derive(Drop)]
+pub struct NonEmpty<T> {
+    pub first: T,
+    pub rest: Vec<T>,
+}
+
+impl<T: Drop> Model for NonEmpty<T> {
+    ghost Value = { T × List T };
+    ghost NonEmpty = { λ first rest. (first, rest) };
+}
+
+impl<T: Drop> NonEmpty<T> {
+    /// All of them, in the order that they were given.
+    pub fn into_vec(self) -> Vec<T>
+        ensures { result ≡ self.0 ∷ self.1 }
+    {
+        let NonEmpty { first, rest } = self;
+        let mut all = Vec::with_capacity(rest.len().saturating_add(1));
+        all.push(first);
+        let mut rest = rest;
+        all.append(&mut rest);
+        all
+    }
+
+    /// How many there are, at least 1.
+    pub fn len(&self) -> usize
+        ensures { result ≡ length self.now.1 + 1 }
+    {
+        self.rest.len().saturating_add(1)
+    }
+}
 
 pub trait Field: Drop {
     /// What a field becomes: by the option's place, its default, and what was given for it.
@@ -141,6 +175,22 @@ fn gather_many<T: Value>(option: usize, given: &[Given]) -> Result<Vec<T>, Probl
     Ok(values)
 }
 
+fn gather_some<T: Value>(option: usize, given: &[Given]) -> Result<NonEmpty<T>, Problem>
+    ensures { fields.GathersSome T-Value.reads option None given.now result }
+{
+    if given.len() == 0 {
+        return Err(Problem::Missing { option });
+    }
+    let first = match T::read(&given[0].value) {
+        Some(value) => value,
+        None => return Err(Problem::BadValue { at: given[0].at, option }),
+    };
+    match gather_many::<T>(option, &given[1..]) {
+        Ok(rest) => return Ok(NonEmpty { first, rest }),
+        Err(problem) => return Err(problem),
+    }
+}
+
 fn scatter_many<T: Value>(values: Vec<T>) -> Vec<Vec<u8>>
     ensures { fields.ScattersMany T-Value.shows values result }
 {
@@ -149,6 +199,27 @@ fn scatter_many<T: Value>(values: Vec<T>) -> Vec<Vec<u8>>
         texts.push(value.show());
     }
     texts
+}
+
+impl<T: Value> Field for NonEmpty<T> {
+    ghost gathers = { fields.GathersSome T-Value.reads };
+    ghost scatters = { fields.ScattersSome T-Value.shows };
+    ghost is_sound = { fields.IsSound T-Value.shows T-Value.reads };
+
+    const TAKES: Takes = Takes::AtLeastOne;
+
+    fn gather(option: usize, _default: Option<&'static str>, given: Vec<Given>) -> Result<NonEmpty<T>, Problem> {
+        gather_some(option, &given)
+    }
+
+    fn scatter(self) -> Vec<Vec<u8>> {
+        let NonEmpty { first, rest } = self;
+        let mut texts = Vec::new();
+        texts.push(first.show());
+        let mut later = scatter_many(rest);
+        texts.append(&mut later);
+        texts
+    }
 }
 
 impl<T: Value> Field for Vec<T> {

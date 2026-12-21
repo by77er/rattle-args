@@ -1,7 +1,7 @@
 //! A list of tasks that forgets everything. An example of subcommands.
 #![targets("x86_64-linux")]
 
-use args::{Args, Commands};
+use args::{Args, Commands, NonEmpty};
 use std::path::PathBuf;
 
 #[derive(Drop, Args)]
@@ -25,6 +25,8 @@ pub enum Command {
     Finish(Finish),
     /// Show all tasks
     List,
+    /// Put labels on a task
+    Label(Label),
 }
 
 #[derive(Drop, Args)]
@@ -45,12 +47,34 @@ pub struct Finish {
     pub number: i64,
 }
 
+#[derive(Drop, Args)]
+pub struct Label {
+    /// The task's number
+    #[arg(short)]
+    pub number: i64,
+
+    /// The labels to put on it
+    #[arg(positional, value_name = "LABEL")]
+    pub labels: NonEmpty<String>,
+}
+
 #[unconfined]
 fn main() {
     let options: Options = args::parse();
     match &options.command {
         Command::Add(add) => println!("{:?}: add {:?} at {}", options.file, add.text, add.priority),
-        Command::Finish(finish) => println!("{:?}: {} is done", options.file, finish.number),
+        Command::Finish(finish) => {
+            if finish.number == 0 {
+                args::fail::<Options>("there's no task 0; the first is 1, and the last is -1");
+            }
+            println!("{:?}: {} is done", options.file, finish.number)
+        }
+        Command::Label(label) => {
+            if label.number == 0 {
+                args::fail::<Options>("there's no task 0; the first is 1, and the last is -1");
+            }
+            println!("{:?}: {} has {} labels", options.file, label.number, label.labels.len())
+        }
         Command::List => println!("{:?}: nothing to do", options.file),
     }
 }

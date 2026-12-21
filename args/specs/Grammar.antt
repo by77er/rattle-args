@@ -3,7 +3,7 @@
 from Prim.Native.Nat use suc, zero
 from Rattle.args.specs.Bytes use dashed, equals_sign, is_empty, same
 from Rattle.args.types use
-    Asks, Enter, Fail, Help, Many, MissingValue, Names, Nobody, Nothing, On, Open, Unexpected, UnknownCommand, UnknownLetter,
+    AtLeastOne, Asks, Enter, Fail, Help, Many, MissingValue, Names, Nobody, Nothing, On, Open, Unexpected, UnknownCommand, UnknownLetter,
     UnknownOption, UnwantedValue, Version, Wants, Words, scan-Given, scan-Line, scan-Meaning, scan-Mode, scan-Step, table-Named,
     table-Opt, table-Problem, table-Table, table-Takes
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌
@@ -67,7 +67,7 @@ takes_nothing (Some option) = elim option.takes [ Nothing ↦ true | _ ↦ false
 takes_nothing None = false
 
 abbrev pub takes_many : Option table-Opt → Bool
-takes_many (Some option) = elim option.takes [ Many ↦ true | _ ↦ false ]
+takes_many (Some option) = elim option.takes [ Many ↦ true | AtLeastOne ↦ true | _ ↦ false ]
 takes_many None = false
 
 abbrev pub is_flag : List table-Opt → ℕ → Bool

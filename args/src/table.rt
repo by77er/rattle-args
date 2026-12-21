@@ -11,6 +11,8 @@ pub enum Takes {
     Maybe,
     /// Any number, by giving the option again.
     Many,
+    /// One or more.
+    AtLeastOne,
 }
 
 /// An option, or a positional argument.

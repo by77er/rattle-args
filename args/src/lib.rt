@@ -17,7 +17,8 @@ pub mod table;
 pub mod value;
 pub mod write;
 
-pub use message::message;
-pub use program::{parse, parse_from};
+pub use field::NonEmpty;
+pub use message::{error_message, message};
+pub use program::{fail, parse, parse_from};
 pub use shape::{Args, Commands, there_and_back};
 pub use value::Value;

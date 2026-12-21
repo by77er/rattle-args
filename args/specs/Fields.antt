@@ -1,6 +1,6 @@
 -- What each sort of field makes of the values that were given for it, and how it is written.
 from Rattle.args.types use
-    BadDefault, BadValue, Many, Maybe, Missing, Nothing, One, Repeated, scan-Given, table-Problem, table-Takes
+    AtLeastOne, BadDefault, BadValue, Many, Maybe, Missing, Nothing, One, Repeated, scan-Given, table-Problem, table-Takes
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌≡◌, ⊤, ◌⊎◌
 from std.Bool use Bool, false, true
@@ -82,6 +82,12 @@ mod _ {T : Type 0} (reads : List ℕ → Option T → Type 0) where
   GathersMany option _ given (Ok values) = AllRead given values
   GathersMany option _ given (Err problem) = FirstBad option given problem
 
+  -- As for many, but none is an error.
+  abbrev pub GathersSome : ℕ → Option (List ℕ) → List scan-Given → Result (T × List T) table-Problem → Type 0
+  GathersSome option _ [] result = result ≡ Err (Missing option)
+  GathersSome option _ (one ∷ given) (Ok (first, rest)) = AllRead (one ∷ given) (first ∷ rest)
+  GathersSome option _ (one ∷ given) (Err problem) = FirstBad option (one ∷ given) problem
+
 mod _ {T : Type 0} (shows : T → List ℕ → Type 0) where
   abbrev pub ScattersOne : T → List (List ℕ) → Type 0
   ScattersOne value values = (text : List ℕ) × shows value text × (values ≡ [ text ])
@@ -95,6 +101,9 @@ mod _ {T : Type 0} (shows : T → List ℕ → Type 0) where
   ScattersMany (value ∷ values) (text ∷ texts) = shows value text × ScattersMany values texts
   ScattersMany [] (_ ∷ _) = ⊥
   ScattersMany (_ ∷ _) [] = ⊥
+
+  abbrev pub ScattersSome : T × List T → List (List ℕ) → Type 0
+  ScattersSome (first, rest) values = ScattersMany (first ∷ rest) values
 
   -- Whatever `show` writes for a value, `read` gives that value back.
   abbrev pub IsSound : (reads : List ℕ → Option T → Type 0) → Type 0
@@ -111,6 +120,7 @@ Fits Nothing values = (values ≡ []) ⊎ (values ≡ [ [] ])
 Fits One values = (value : List ℕ) × (values ≡ [ value ])
 Fits Maybe values = (values ≡ []) ⊎ ((value : List ℕ) × (values ≡ [ value ]))
 Fits Many values = ⊤
+Fits AtLeastOne values = ⊤
 
 abbrev pub Back : {Self : Type 0} → table-Takes
     → (gathers : ℕ → Option (List ℕ) → List scan-Given → Result Self table-Problem → Type 0)

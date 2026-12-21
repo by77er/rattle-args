@@ -9,7 +9,7 @@ use std::process;
 use std::string::String;
 use std::vec::Vec;
 
-use crate::message::message;
+use crate::message::{error_message, message};
 use crate::shape::{self, Args, Stop};
 use crate::table::Problem;
 
@@ -20,6 +20,26 @@ pub fn parse_from<A: Args>(args: &[OsString]) -> Result<A, Stop>
     }
 {
     shape::read_from(args, 0)
+}
+
+/// The program's name, as messages show it.
+fn program_name(path: Option<OsString>) -> String {
+    match path {
+        Some(path) => String::from_utf8_lossy(file_name(path.as_os_str().as_bytes())).into_owned(),
+        None => String::new(),
+    }
+}
+
+/// Says that the program found a mistake in its arguments, as `parse` says one that it finds, and exits with 2. Call it after
+/// `parse`, as in `args::fail::<Options>("two --dep have the name core")`. The usage is that of the subcommand in use.
+#[partial]
+#[unconfined]
+pub fn fail<A: Args>(text: &str) -> ! {
+    let mut all = env::args_os();
+    let program = program_name(all.next());
+    let args = own_arguments(all);
+    let _ = io::stderr().write_all(error_message::<A>(&program, &args, text).as_bytes());
+    process::exit(2)
 }
 
 /// The last part of a path.
@@ -54,10 +74,7 @@ fn own_arguments(all: env::ArgsOs) -> Vec<OsString>
 pub fn parse<A: Args>() -> A
 {
     let mut all = env::args_os();
-    let program = match all.next() {
-        Some(path) => String::from_utf8_lossy(file_name(path.as_os_str().as_bytes())).into_owned(),
-        None => String::new(),
-    };
+    let program = program_name(all.next());
     let args = own_arguments(all);
     match parse_from::<A>(&args) {
         Ok(options) => options,

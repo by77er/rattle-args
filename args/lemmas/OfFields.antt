@@ -1,13 +1,14 @@
 -- The round trip of one field.
 from Rattle.args.specs.Fields use
-    AllRead, Back, FirstBad, GathersFlag, GathersMany, GathersMaybe, GathersOne, IsSound, ScattersFlag, ScattersMany,
+    AllRead, Back, FirstBad, GathersFlag, GathersMany, GathersSome, ScattersSome, GathersMaybe, GathersOne, IsSound, ScattersFlag, ScattersMany,
     ScattersMaybe, ScattersOne, gathered_flag, values_of
-from Rattle.args.types use Many, Maybe, Nothing, One, scan-Given, table-Problem
+from Rattle.args.types use AtLeastOne, BadValue, Missing, Many, Maybe, Nothing, One, scan-Given, table-Problem
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌≡◌, ⊤
 from std.Bool use Bool, false, true
+from native.List use drop, get_elem?
 from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr
-from std.Path use refl, ◌∙◌
+from std.Path use refl, subst, sym, ◌∙◌
 
 flag_on : (option : ℕ) (given : List scan-Given) → values_of given ≡ [ [] ] → gathered_flag option given ≡ Ok true
 flag_on option [] same = grind only (same)
@@ -90,3 +91,48 @@ mod _ {T : Type 0} (reads : List ℕ → Option T → Type 0) (shows : T → Lis
         → result ≡ Ok self
     back sound option default given (Ok read) same is = grind only (all_read sound self values are given same read is)
     back sound option default given (Err problem) same is = absurd (none_bad sound self values are given same option problem is)
+
+  nothing_shown : {first : T} {rest : List T} → ScattersMany shows (first ∷ rest) [] → ⊥
+  unfolding ScattersMany
+  nothing_shown none = none
+
+  pub at_least_back : Back AtLeastOne (GathersSome reads) (ScattersSome shows) (IsSound shows reads)
+  at_least_back (first, rest) values are = (tt, back) where
+    back : IsSound shows reads → (option : ℕ) (default : Option (List ℕ)) (given : List scan-Given)
+        (result : Result (T × List T) table-Problem) → values_of given ≡ values
+        → GathersSome reads option default given result → result ≡ Ok (first, rest)
+    back sound option default [] result same is = absurd (nothing_shown (subst (ScattersMany shows (first ∷ rest)) (sym same) are))
+    back sound option default (one ∷ given) (Ok (value, more)) same is =
+        grind only (all_read sound (first ∷ rest) values are (one ∷ given) same (value ∷ more) is)
+    back sound option default (one ∷ given) (Err problem) same is =
+        absurd (none_bad sound (first ∷ rest) values are (one ∷ given) same option problem is)
+
+
+-- One step each, for the code that reads and writes a `NonEmpty`.
+mod _ {T : Type 0} (reads : List ℕ → Option T → Type 0) (option : ℕ) (default : Option (List ℕ)) where
+  pub some_none : GathersSome reads option default [] (Err (Missing option))
+  some_none = refl
+
+  pub some_bad : (given : List scan-Given) (first : scan-Given) → get_elem? given 0 ≡ Some first → reads first.value None
+      → GathersSome reads option default given (Err (BadValue first.at option))
+  unfolding FirstBad
+  some_bad (one ∷ given) first is bad = inl (grind only (is, bad), grind only (is))
+  some_bad [] first is bad = absurd (grind only (is))
+
+  pub some_all_read : (given : List scan-Given) (first : scan-Given) (value : T) (rest : List T) → get_elem? given 0 ≡ Some first
+      → reads first.value (Some value) → AllRead reads (drop 1 given) rest → GathersSome reads option default given (Ok (value, rest))
+  unfolding AllRead
+  some_all_read (one ∷ given) first value rest is good all = grind only (is, good, all)
+  some_all_read [] first value rest is good all = absurd (grind only (is))
+
+  pub some_later_bad : (given : List scan-Given) (first : scan-Given) (value : T) (problem : table-Problem)
+      → get_elem? given 0 ≡ Some first → reads first.value (Some value) → FirstBad reads option (drop 1 given) problem
+      → GathersSome reads option default given (Err problem)
+  unfolding FirstBad
+  some_later_bad (one ∷ given) first value problem is good bad = inr (value, grind only (is, good), bad)
+  some_later_bad [] first value problem is good bad = absurd (grind only (is))
+
+pub scatters_some : {T : Type 0} (shows : T → List ℕ → Type 0) (first : T) (rest : List T) (text : List ℕ) (texts : List (List ℕ))
+    → shows first text → ScattersMany shows rest texts → ScattersSome shows (first, rest) (text ∷ texts)
+unfolding ScattersMany
+scatters_some shows first rest text texts shown more = (shown, more)

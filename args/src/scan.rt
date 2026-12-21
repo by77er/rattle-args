@@ -165,7 +165,7 @@ fn is_many(options: &[Opt], option: usize) -> bool
 {
     if option < options.len() {
         match options[option].takes {
-            Takes::Many => true,
+            Takes::Many | Takes::AtLeastOne => true,
             _ => false,
         }
     } else {

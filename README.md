@@ -68,6 +68,7 @@ round trip proved for its own struct.
 | `T` | A value that has to be given, unless it has a default. |
 | `Option<T>` | A value that may be left out. |
 | `Vec<T>` | Any number of values, in order. |
+| `NonEmpty<T>` | One or more values, in order. Help shows it as needed, as in `<FILE>...`. |
 
 `T` is `String`, `OsString`, `PathBuf`, an integer type up to 64 bits, or a type of yours with `impl Value`. An `OsString` or a
 `PathBuf` takes any bytes, and a `String` only UTF-8.
@@ -75,6 +76,17 @@ round trip proved for its own struct.
 `#[arg(..)]` takes `short`, `short = 'j'`, `long = "jobs"`, `default = "4"`, `value_name = "N"`, `positional` and `subcommand`.
 `#[command(..)]` takes `version` and `about` on a struct, and `name` on a variant. Doc comments are the help. A derive can't see
 what is above itself, so a struct's own doc comment goes below its `#[derive(..)]`, or into `about`.
+
+## Errors of the program's own
+
+A mistake that only the program can see, such as two values that don't go together, can be reported in the same way:
+
+```rust
+args::fail::<Options>("there's no task 0; the first is 1, and the last is -1");
+```
+
+That writes `error: ` and the text, then the usage of the subcommand that the arguments lead to, and exits with 2.
+`args::error_message` gives the same text without printing it or exiting.
 
 ## Reading arguments
 
@@ -85,7 +97,7 @@ These rules are easy to miss:
 - A flag or a single value that is given twice is an error.
 - `--help` and `--version` end the reading at once, so what comes after them isn't looked at. An error before them comes first.
 - A struct has either positional arguments or subcommands. The first bare word is the subcommand, and it gets all that follows.
-- Only the last positional argument can be an `Option` or a `Vec`.
+- Only the last positional argument can be an `Option`, a `Vec` or a `NonEmpty`.
 
 ## What is proved
 
@@ -96,6 +108,7 @@ theorems about it, and [`src/shape.rt`](args/src/shape.rt) the round trip.
 |---|---|
 | Reading arguments never panics and always ends, whatever they are. So does writing the messages. | Proved, but a type's own `impl Value` answers for itself. `parse` does IO and exits, so it is only proved not to panic |
 | The reader accepts exactly the grammar's command lines, and gives what the grammar says. | Proved |
+| `error_message` starts with `error: ` and the program's text, and never panics. | Proved. That the usage is the subcommand's is tested |
 | Which error comes for any other line. | Proved equal to [`specs/Grammar.antt`](args/specs/Grammar.antt), a function that reads the line from left to right |
 | Each argument gives a value or a flag, names the option that the next one is for, is the `--`, or belongs to the subcommand. Otherwise there is an error. | Proved, up to a `--help` or `--version` |
 | No value goes to an option that isn't in the table, and each field gets all that was given for it or reports an error. | Proved |
@@ -115,7 +128,7 @@ them everything else in the table still holds. A type with its own `impl Value` 
 `tests/all.sh` checks the proofs, the messages of the examples, and 200,000 random command lines against `clap`. The two agree on
 which lines are right and on what those mean, with two exceptions: `clap` refuses an empty path, and reads `-0` as an unsigned number.
 If a line has several mistakes,
-the two may report different ones. `tests/mutations.py` breaks the code in 32 ways and checks that a proof refuses each one, and
+the two may report different ones. `tests/mutations.py` breaks the code in 37 ways and checks that a proof refuses each one, and
 breaks a program's options in 16 ways that the compiler has to refuse.
 
 ## What isn't here

@@ -6,7 +6,7 @@ from Rattle.args.specs.Grammar use scan
 from Rattle.args.specs.Tables use both, is_good
 from Rattle.args.specs.Writing use command_name, written
 from Rattle.args.types use
-    BadTable, Many, Maybe, MissingCommand, Nothing, One, Open, scan-Given, scan-Line, shape-Level, shape-Stop, table-Named,
+    AtLeastOne, BadTable, Many, Maybe, MissingCommand, Nothing, One, Open, scan-Given, scan-Line, shape-Level, shape-Stop, table-Named,
     table-Opt, table-Problem, table-Table, table-Takes, write-Parts
 from RattleOwnership.References use RefValue
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ⊤, ◌⊎◌
@@ -36,6 +36,7 @@ alike Nothing Nothing = true
 alike One One = true
 alike Maybe Maybe = true
 alike Many Many = true
+alike AtLeastOne AtLeastOne = true
 alike _ _ = false
 
 abbrev pub option_takes : Option table-Opt → table-Takes → Bool

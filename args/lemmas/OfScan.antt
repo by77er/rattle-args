@@ -11,7 +11,7 @@ from Rattle.args.specs.Tables use
     both, good_commands, good_named, good_options, good_position, is_good, is_some, leads, none_later
 from Rattle.args.specs.Writing use after_mark, command_name, options_written, spelled, words, written
 from Rattle.args.types use
-    Enter, Many, Maybe, Nothing, On, One, Open, Words, scan-Given, scan-Line, scan-Mode, shape-Level, table-Named, table-Opt, table-Problem,
+    AtLeastOne, Enter, Many, Maybe, Nothing, On, One, Open, Words, scan-Given, scan-Line, scan-Mode, shape-Level, table-Named, table-Opt, table-Problem,
     table-Table, table-Takes, write-Parts
 from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤
 from native.Bool use eqb, ltb
@@ -175,6 +175,7 @@ fits_empty Nothing values (inr one) _ = subst AllEmpty (sym one) (refl, tt)
 fits_empty One values _ is = grind only (is)
 fits_empty Maybe values _ is = grind only (is)
 fits_empty Many values _ is = grind only (is)
+fits_empty AtLeastOne values _ is = grind only (is)
 
 scan_values : (table : table-Table) (option at : ℕ) (one : table-Opt) (values : List (List ℕ)) (before : List scan-Given)
     (tail : List (List ℕ)) → (one.takes ≡ Nothing → AllEmpty values) → get_elem? table.options.now option ≡ Some one
@@ -240,7 +241,7 @@ unfolding step
 word_step table option slot at one text found is = grind (found, is)
 
 scan_many : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (values : List (List ℕ)) (before : List scan-Given)
-    → find_slot table.options.now slot 0 ≡ Some option → get_elem? table.options.now option ≡ Some one → one.takes ≡ Many
+    → find_slot table.options.now slot 0 ≡ Some option → get_elem? table.options.now option ≡ Some one → takes_many (Some one) ≡ true
     → scan table Words slot at before values ≡ line (before ++ givens option at values)
 unfolding scan givens step
 scan_many table option slot at one [] before found is many = grind (append-nil before)
@@ -278,7 +279,11 @@ scan_word table option slot at one later values rest before Maybe takes is found
 scan_word table option slot at one later values rest before Many takes is found _ good after =
     let (first, second) = none_words (option + 1) (at + length values) later rest (grind only (takes, good)) in
     grind (first, second, append-nil values, append-nil (givens option at values)
-      , scan_many table option slot at one values before found is takes)
+      , scan_many table option slot at one values before found is (grind only (takes)))
+scan_word table option slot at one later values rest before AtLeastOne takes is found _ good after =
+    let (first, second) = none_words (option + 1) (at + length values) later rest (grind only (takes, good)) in
+    grind (first, second, append-nil values, append-nil (givens option at values)
+      , scan_many table option slot at one values before found is (grind only (takes)))
 
 scan_words : (table : table-Table) (option slot at : ℕ) (options : List table-Opt) (values : List (List (List ℕ)))
     (before : List scan-Given) → drop option table.options.now ≡ options

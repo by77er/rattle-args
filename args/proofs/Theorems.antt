@@ -3,11 +3,13 @@ from RattleGenerated.Prelude use ThisTarget
 mod Theorems {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.args.crate.needs {𝓁} use
     scan-scan-returns-clause-all_used-goal, scan-scan-returns-clause-in_table-goal, scan-scan-returns-clause-points-goal,
-    scan-scan-returns-clause-rules-goal, shape-there_and_back-returns-goal
+    scan-scan-returns-clause-rules-goal, shape-there_and_back-returns-goal, field-gather_some-returns-in-None-goal, field-gather_some-returns-in-Ok-goal, field-gather_some-returns-in-Err-goal
 from Rattle.args.specs.Lemmas.OfCommands use level_back
+from Rattle.args.specs.Lemmas.OfFields use some_all_read, some_bad, some_later_bad
 from Rattle.args.specs.Lemmas.OfLines use all_used_holds, in_table_holds, points_hold, rules_hold
+from Rattle.core.specs.Lemmas.Auto use with_elements
 from Rattle.std.contracts use ffi-os_string-OsString-read-Hidden
-from RattleGenerated.Prelude use ◌≡◌
+from RattleGenerated.Prelude use None, ◌≡◌
 from native.List use drop
 
 pub scan-scan-returns-clause-rules : scan-scan-returns-clause-rules-goal
@@ -39,3 +41,24 @@ shape-there_and_back-returns generics known sound =
     level_back a.TABLE fields.fits_as fields.gathers fields.scatters fields.is_sound fields.back a.splits a.joins sound
       known.args.options known.write_all-args.result known.deref.result.now 0 known.read_from.result known.write_all-args.ensures.value same
       known.read_from.ensures.value
+
+pub field-gather_some-returns-in-None : field-gather_some-returns-in-None-goal
+field-gather_some-returns-in-None generics known =
+    some_bad generics.T-Value.reads known.args.option None known.args.given.now known.element-given.value known.element-given.is
+      (grind (with_elements, known.read.ensures.value, known.deref.ensures.value, known.in-None.is))
+
+pub field-gather_some-returns-in-Ok : field-gather_some-returns-in-Ok-goal
+field-gather_some-returns-in-Ok generics known =
+    let reads = generics.T-Value.reads in
+    some_all_read reads known.args.option None known.args.given.now known.element-given.value known.in-Some.field-0 known.in-Ok.field-0
+      known.element-given.is
+      (grind (with_elements, known.read.ensures.value, known.deref.ensures.value, known.in-Some.is))
+      (grind (known.index.ensures.value, known.gather_many.ensures.value, known.in-Ok.is))
+
+pub field-gather_some-returns-in-Err : field-gather_some-returns-in-Err-goal
+field-gather_some-returns-in-Err generics known =
+    let reads = generics.T-Value.reads in
+    some_later_bad reads known.args.option None known.args.given.now known.element-given.value known.in-Some.field-0
+      known.in-Err.field-0 known.element-given.is
+      (grind (with_elements, known.read.ensures.value, known.deref.ensures.value, known.in-Some.is))
+      (grind (known.index.ensures.value, known.gather_many.ensures.value, known.in-Err.is))

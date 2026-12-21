@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.args.crate.given use
     bytes-equals_sign-given, bytes-same-given, scan-find_command-given, scan-find_long-given, scan-find_short-given,
     scan-find_slot-given, scan-letters-given, scan-scan_all-given, check-good_commands-given, check-good_options-given,
-    message-is_near-given, names-dashes-given, program-file_name-given, program-own_arguments-given, names-length-given, check-none_later-given, check-good_defaults-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
+    message-is_near-given, message-with_help-given, message-after_last_mark-given, message-place_of-given, names-dashes-given, program-file_name-given, program-own_arguments-given, names-length-given, check-none_later-given, check-good_defaults-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
     write-put_words-given
 from Rattle.args.specs.Bytes use equals_sign, same
 from Rattle.args.specs.Fields use NoneBad, Reading, Showing
@@ -12,6 +12,8 @@ from Rattle.args.specs.Shapes use pick
 from Rattle.args.specs.Tables use good_commands, good_defaults, good_options, none_later
 from Rattle.args.specs.Writing use options_written, spelled, words
 from Rattle.args.types use Open
+from std.Bool use cond
+from Rattle.std.contracts use ffi-os_string-OsString-read-Hidden
 from RattleGenerated.Prelude use ⊤, ◌≡◌, ◌≤◌, ◌+◌, ◌-◌
 from native.List use drop, length
 from std.List use [], map, ◌++◌
@@ -167,3 +169,15 @@ program-file_name = record { loop-left = λ _. ⊤; loop-left-measure = λ now. 
 
 abbrev pub program-own_arguments {𝓁} : program-own_arguments-given {𝓁, _}
 program-own_arguments = record { loop-arg = λ now. now.own ++ now.arg-iterator ≡ now.arg-iterator-initial }
+
+abbrev pub message-with_help {𝓁} : message-with_help-given {𝓁, _}
+message-with_help = record { loop-at = λ _. ⊤; loop-at-measure = λ now. length now.args-2 - now.at }
+
+abbrev pub message-after_last_mark {𝓁} : message-after_last_mark-given {𝓁, _}
+message-after_last_mark = record { loop-cut = λ now. now.cut ≤ now.args.end; loop-cut-measure = λ now. now.cut }
+
+abbrev pub message-place_of {𝓁} : ⦃the-ffi-os_string-OsString-read : ffi-os_string-OsString-read-Hidden {𝓁}⦄ → (generics : _) → message-place_of-given {𝓁, _} generics
+message-place_of generics = record {
+  loop-going = λ now. now.end ≤ length now.args.args.now;
+  loop-going-measure = λ now. cond now.going (now.end + 1) 0;
+}

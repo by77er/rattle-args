@@ -2,14 +2,14 @@
 from Rattle.args.crate.declarations use
     field-Field-Members, shape-Args-Members, shape-Cases-Members, shape-Commands-Members, shape-Fields-Members, value-Value-Members
 from Rattle.args.specs.Fields use
-    Back, GathersFlag, GathersMany, GathersMaybe, GathersOne, IsSound, ScattersFlag, ScattersMany, ScattersMaybe, ScattersOne
+    Back, GathersFlag, GathersMany, GathersSome, ScattersSome, GathersMaybe, GathersOne, IsSound, ScattersFlag, ScattersMany, ScattersMaybe, ScattersOne
 from Rattle.args.specs.Lemmas.OfCommands use case_back, level_back, maybe_sub_back, sub_back
-from Rattle.args.specs.Lemmas.OfFields use flag_back, many_back, maybe_back, one_back
+from Rattle.args.specs.Lemmas.OfFields use at_least_back, flag_back, many_back, maybe_back, one_back
 from Rattle.args.specs.Lemmas.OfShapes use end_back, pair_back
 from Rattle.args.specs.Shapes use
     CaseReads, CaseWrites, CasesBack, EndFits, FieldsBack, IsSame, LevelIsSound, MaybeSubGathers, MaybeSubScatters, PairGathers,
     PairScatters, Reads, SubGathers, SubScatters, Writes, no_parts, no_table, one_more, pair_fits, stop, sub_fits
-from Rattle.args.types use BadTable, Later, Many, Maybe, Nothing, One, This, shape-NoCase
+from Rattle.args.types use AtLeastOne, BadTable, Later, Many, Maybe, Nothing, One, This, shape-NoCase
 from Rattle.core.crate.declarations use ops-Drop-Members
 from RattleGenerated.Prelude use Err, Ok, ◌≡◌, ⊤
 from native.Bool use eqb
@@ -28,6 +28,11 @@ field-impl-Field-for-Option-T-back T _ it = maybe_back it.reads it.shows
 pub field-impl-Field-for-Vec-T-back {𝓁} : (T : Type 0) (T-Drop : ops-Drop-Members {𝓁, 𝓁} T) (T-Value : value-Value-Members T T-Drop)
     → Back Many (GathersMany T-Value.reads) (ScattersMany T-Value.shows) (IsSound T-Value.shows T-Value.reads)
 field-impl-Field-for-Vec-T-back T _ it = many_back it.reads it.shows
+
+pub field-impl-Field-for-NonEmpty-T-back {𝓁} : (T : Type 0) (T-Drop : ops-Drop-Members {𝓁, 𝓁} T)
+    (T-Value : value-Value-Members T T-Drop)
+    → Back AtLeastOne (GathersSome T-Value.reads) (ScattersSome T-Value.shows) (IsSound T-Value.shows T-Value.reads)
+field-impl-Field-for-NonEmpty-T-back T _ it = at_least_back it.reads it.shows
 
 pub shape-impl-Fields-for-back {𝓁} : FieldsBack EndFits (λ _ _ result. result ≡ Ok tt) (λ _ _ parts. parts ≡ no_parts) ⊤
 shape-impl-Fields-for-back = end_back
