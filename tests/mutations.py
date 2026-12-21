@@ -36,7 +36,7 @@ MUTATIONS = [
     ("a subcommand is taken as a word", SCAN, "Some(command) => Step::Enter { command }", "Some(_) => word(table, Mode::Open, slot, at, text)", "scan-bare"),
     ("what was given before is lost", SCAN, "given.append(&mut more);", "given = more;", "scan-scan_all"),
     ("a second value replaces the first", FIELD, "if given.len() > 1 { Some(given[1].at) } else { None }", "None", "field-again"),
-    ("a value that can't be read is left out", FIELD, "None => return Err(Problem::BadValue { at: given[at].at, option }),", "None => return Ok(values),", "field-gather_many"),
+    ("a value that can't be read is left out", FIELD, "None => return Err(Problem::BadValue { at: given[at].at, option }),", "None => return Ok(values),", "AllRead generics.T-Value.reads known.args.given.now"),
     ("a value that can't be read counts as missing", FIELD, "Some(value) => Ok(Some(value)),\n                        None => Err(Problem::BadValue { at: given[0].at, option }),", "Some(value) => Ok(Some(value)),\n                        None => Ok(None),", "field-impl-Field-for-Option"),
     ("a flag isn't written", FIELD, "        if self {\n            values.push(Vec::new());\n        }\n", "", "field-impl-Field-for-bool"),
     ("text that isn't UTF-8 is an empty one", VALUE, "Ok(text) => Some(String::from(text)),\n            Err(_) => None,", "Ok(text) => Some(String::from(text)),\n            Err(_) => Some(String::new()),", "value-impl-Value-for-String"),
@@ -76,7 +76,7 @@ TABLES = [
     ("a positional flag", ADD, ADD + "    #[arg(positional)]\n    pub other: bool,\n", "a_flag_is_positional"),
     ("a repeated positional argument before another", ADD, ADD + "    #[arg(positional)]\n    pub other: Vec<String>,\n", "only_the_last_positional_argument_can_be_optional_or_repeated"),
     ("a needed positional argument after one with a default", ADD, ADD + '    #[arg(positional, default = "a")]\n    pub other: String,\n', "a_required_positional_argument_follows_one_with_a_default"),
-    ("an attribute with a typo", ADD, ADD.replace("default", "defualt"), "no such option attribute"),
+    ("an attribute with a typo", ADD, ADD.replace("default", "defualt"), "there_is_no_such_attribute"),
 ]
 
 

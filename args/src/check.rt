@@ -206,6 +206,14 @@ const fn refuse(table: &Table) -> !
     two_subcommands_have_the_same_name()
 }
 
+/// The derives call this for an attribute that they don't know.
+#[partial]
+pub const fn there_is_no_such_attribute()
+    panics_only_if { ⊤ }
+{
+    panic!("this program's options make no sense")
+}
+
 macro_rules! reasons {
     ($($name:ident)*) => {$(
         #[partial]

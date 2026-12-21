@@ -113,7 +113,8 @@ derived functions do, which are the ones that take it apart and put it together.
 them everything else in the table still holds. A type with its own `impl Value` also has to state and prove that it reads what it writes.
 
 `tests/all.sh` checks the proofs, the messages of the examples, and 200,000 random command lines against `clap`. The two agree on
-which lines are right and on what those mean, with one exception: `clap` refuses an empty path. If a line has several mistakes,
+which lines are right and on what those mean, with two exceptions: `clap` refuses an empty path, and reads `-0` as an unsigned number.
+If a line has several mistakes,
 the two may report different ones. `tests/mutations.py` breaks the code in 32 ways and checks that a proof refuses each one, and
 breaks a program's options in 16 ways that the compiler has to refuse.
 

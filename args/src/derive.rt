@@ -135,11 +135,11 @@ macro_rules! Args {
     (@known default = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
     (@known value_name = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
     (@known positional $(, $($rest:tt)*)?) => { $crate::Args!(@known $($($rest)*)?); };
-    (@known $($other:tt)*) => { compile_error!("no such option attribute"); };
+    (@known $($other:tt)*) => { const _: () = $crate::check::there_is_no_such_attribute(); };
     (@known_of) => {};
     (@known_of version = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known_of $($($rest)*)?); };
     (@known_of about = $value:literal $(, $($rest:tt)*)?) => { $crate::Args!(@known_of $($($rest)*)?); };
-    (@known_of $($other:tt)*) => { compile_error!("no such command attribute"); };
+    (@known_of $($other:tt)*) => { const _: () = $crate::check::there_is_no_such_attribute(); };
 }
 
 /// Lets an enum be a program's subcommands.
@@ -209,5 +209,5 @@ macro_rules! Commands {
     (@name $case:ident) => { &$crate::names::dashes::<{ $crate::names::length(stringify!($case)) }>(stringify!($case)) };
     (@known) => {};
     (@known name = $name:literal $(,)?) => {};
-    (@known $($other:tt)*) => { compile_error!("no such subcommand attribute"); };
+    (@known $($other:tt)*) => { const _: () = $crate::check::there_is_no_such_attribute(); };
 }

@@ -6,6 +6,7 @@ compare.py READER READER_WITH_CLAP [cases] [seed]
 
 import collections
 import random
+import re
 import subprocess
 import sys
 
@@ -55,7 +56,7 @@ def main():
     ours, theirs = run(sys.argv[1], cases), run(sys.argv[2], cases)
     if not len(cases) == len(ours) == len(theirs):
         sys.exit(f"{len(cases)} cases, but {len(ours)} and {len(theirs)} answers")
-    accepted, wrong, empty, reasons, examples = 0, 0, 0, collections.Counter(), {}
+    accepted, wrong, empty, zero, reasons, examples = 0, 0, 0, 0, collections.Counter(), {}
     for (kind, args), our, their in zip(cases, ours, theirs):
         both_refuse = our.startswith("error") and their.startswith("error")
         accepted += our == their and not both_refuse
@@ -63,6 +64,8 @@ def main():
             continue
         if " out x " in our + " " and their == "error: no value":
             empty += 1  # clap refuses an empty path. This library leaves that to the program.
+        elif our == "error: bad value" and any(re.search("(^|[=j])-0+$", arg) for arg in args):
+            zero += 1  # clap reads -0 as an unsigned number. Rust's own parse doesn't, and neither does this library.
         elif not both_refuse:
             wrong += 1
             if wrong <= 15:
@@ -70,7 +73,7 @@ def main():
         reasons[our, their] += both_refuse
         examples.setdefault((our, their), (kind, args))
     print(f"{count} lines, {accepted} accepted by both with the same result, {wrong} read differently")
-    print(f"refused only by clap, for an empty path: {empty}")
+    print(f"refused only by clap, for an empty path: {empty}, and only by this library, for -0: {zero}")
     print(f"refused by both, but for another reason: {sum(reasons.values())}")
     for pair, number in reasons.most_common(12):
         if number and "-v" in sys.argv:
