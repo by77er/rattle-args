@@ -36,22 +36,29 @@ fn file_name(path: &[u8]) -> &[u8] {
     name
 }
 
+/// The arguments after the program's name, which has been taken. All of them, in order.
+fn own_arguments(all: env::ArgsOs) -> Vec<OsString>
+    ensures { result ≡ all }
+{
+    let mut own = Vec::with_capacity(all.len());
+    for arg in all {
+        own.push(arg);
+    }
+    own
+}
+
 /// Reads the arguments that this program was given. If they are wrong it says so and exits with 2, and if they ask for the
 /// help or the version it shows that and exits with 0.
 #[partial]
 #[unconfined]
 pub fn parse<A: Args>() -> A
-    panics_only_if { ⊥ }
 {
     let mut all = env::args_os();
     let program = match all.next() {
         Some(path) => String::from_utf8_lossy(file_name(path.as_os_str().as_bytes())).into_owned(),
         None => String::new(),
     };
-    let mut args = Vec::new();
-    for arg in all {
-        args.push(arg);
-    }
+    let args = own_arguments(all);
     match parse_from::<A>(&args) {
         Ok(options) => options,
         Err(stop) => {

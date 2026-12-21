@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.args.crate.given use
     bytes-equals_sign-given, bytes-same-given, scan-find_command-given, scan-find_long-given, scan-find_short-given,
     scan-find_slot-given, scan-letters-given, scan-scan_all-given, check-good_commands-given, check-good_options-given,
-    names-dashes-given, names-length-given, check-none_later-given, check-good_defaults-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
+    message-is_near-given, names-dashes-given, program-file_name-given, program-own_arguments-given, names-length-given, check-none_later-given, check-good_defaults-given, field-gather_many-given, field-scatter_many-given, shape-pick-given, write-put_options-given, write-put_texts-given, write-put_values-given,
     write-put_words-given
 from Rattle.args.specs.Bytes use equals_sign, same
 from Rattle.args.specs.Fields use NoneBad, Reading, Showing
@@ -153,3 +153,17 @@ names-dashes generics = record {
   loop-at = λ now. length now.name ≡ generics.N;
   loop-at-measure = λ now. length now.text - now.at;
 }
+
+abbrev pub message-is_near {𝓁} : message-is_near-given {𝓁, _}
+message-is_near = record {
+  loop-one = λ _. ⊤;
+  loop-one-measure = λ now. length now.one;
+  loop-one-2 = λ _. ⊤;
+  loop-one-2-measure = λ now. length now.one;
+}
+
+abbrev pub program-file_name {𝓁} : program-file_name-given {𝓁, _}
+program-file_name = record { loop-left = λ _. ⊤; loop-left-measure = λ now. length now.left }
+
+abbrev pub program-own_arguments {𝓁} : program-own_arguments-given {𝓁, _}
+program-own_arguments = record { loop-arg = λ now. now.own ++ now.arg-iterator ≡ now.arg-iterator-initial }
