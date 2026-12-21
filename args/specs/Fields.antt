@@ -1,0 +1,111 @@
+-- What each sort of field makes of the values that were given for it, and how it is written.
+from Rattle.args.types use
+    BadDefault, BadValue, Many, Maybe, Missing, Nothing, One, Repeated, scan-Given, table-Problem, table-Takes
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌≡◌, ⊤, ◌⊎◌
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌∷◌
+
+abbrev pub text_of : Option (RefValue (List ℕ)) → Option (List ℕ)
+text_of (Some text) = Some text.now
+text_of None = None
+
+abbrev pub values_of : List scan-Given → List (List ℕ)
+values_of given = map (λ it. it.value) given
+
+-- Where something was given for the second time.
+abbrev pub again : List scan-Given → Option ℕ
+again (_ ∷ second ∷ _) = Some second.at
+again _ = None
+
+-- ---- Flags
+
+abbrev pub gathered_flag : (option : ℕ) → List scan-Given → Result Bool table-Problem
+gathered_flag option (_ ∷ second ∷ _) = Err (Repeated second.at option)
+gathered_flag option (_ ∷ []) = Ok true
+gathered_flag option [] = Ok false
+
+abbrev pub GathersFlag : ℕ → Option (List ℕ) → List scan-Given → Result Bool table-Problem → Type 0
+GathersFlag option _ given result = result ≡ gathered_flag option given
+
+abbrev pub ScattersFlag : Bool → List (List ℕ) → Type 0
+ScattersFlag true values = values ≡ [ [] ]
+ScattersFlag false values = values ≡ []
+
+-- ---- Values, by what `read` and `show` may do
+
+mod _ {T : Type 0} (reads : List ℕ → Option T → Type 0) where
+  -- What `result` is, where the value is read from `text` and `otherwise` is the error.
+  abbrev pub Becomes : List ℕ → (otherwise : table-Problem) → Result T table-Problem → Type 0
+  Becomes text otherwise (Ok value) = reads text (Some value)
+  Becomes text otherwise (Err problem) = reads text None × (problem ≡ otherwise)
+
+  abbrev pub GathersOne : ℕ → Option (List ℕ) → List scan-Given → Result T table-Problem → Type 0
+  GathersOne option _ (_ ∷ second ∷ _) result = result ≡ Err (Repeated second.at option)
+  GathersOne option _ (only ∷ []) result = Becomes only.value (BadValue only.at option) result
+  GathersOne option (Some default) [] result = Becomes default (BadDefault option) result
+  GathersOne option None [] result = result ≡ Err (Missing option)
+
+  abbrev pub BecomesSome : List ℕ → (otherwise : table-Problem) → Result (Option T) table-Problem → Type 0
+  BecomesSome text otherwise (Ok (Some value)) = reads text (Some value)
+  BecomesSome text otherwise (Ok None) = ⊥
+  BecomesSome text otherwise (Err problem) = reads text None × (problem ≡ otherwise)
+
+  abbrev pub GathersMaybe : ℕ → Option (List ℕ) → List scan-Given → Result (Option T) table-Problem → Type 0
+  GathersMaybe option _ (_ ∷ second ∷ _) result = result ≡ Err (Repeated second.at option)
+  GathersMaybe option _ (only ∷ []) result = BecomesSome only.value (BadValue only.at option) result
+  GathersMaybe option _ [] result = result ≡ Ok None
+
+  -- Each value is read from what was given at its place.
+  unfoldable pub AllRead : List scan-Given → List T → Type 0
+  AllRead [] [] = ⊤
+  AllRead (one ∷ given) (value ∷ values) = reads one.value (Some value) × AllRead given values
+  AllRead [] (_ ∷ _) = ⊥
+  AllRead (_ ∷ _) [] = ⊥
+
+  -- The first that can't be read is the error.
+  unfoldable pub FirstBad : ℕ → List scan-Given → table-Problem → Type 0
+  FirstBad option [] _ = ⊥
+  FirstBad option (one ∷ given) problem =
+      (reads one.value None × (problem ≡ BadValue one.at option))
+      ⊎ ((value : T) × reads one.value (Some value) × FirstBad option given problem)
+
+  abbrev pub GathersMany : ℕ → Option (List ℕ) → List scan-Given → Result (List T) table-Problem → Type 0
+  GathersMany option _ given (Ok values) = AllRead given values
+  GathersMany option _ given (Err problem) = FirstBad option given problem
+
+mod _ {T : Type 0} (shows : T → List ℕ → Type 0) where
+  abbrev pub ScattersOne : T → List (List ℕ) → Type 0
+  ScattersOne value values = (text : List ℕ) × shows value text × (values ≡ [ text ])
+
+  abbrev pub ScattersMaybe : Option T → List (List ℕ) → Type 0
+  ScattersMaybe (Some value) values = ScattersOne value values
+  ScattersMaybe None values = values ≡ []
+
+  unfoldable pub ScattersMany : List T → List (List ℕ) → Type 0
+  ScattersMany [] [] = ⊤
+  ScattersMany (value ∷ values) (text ∷ texts) = shows value text × ScattersMany values texts
+  ScattersMany [] (_ ∷ _) = ⊥
+  ScattersMany (_ ∷ _) [] = ⊥
+
+  -- Whatever `show` writes for a value, `read` gives that value back.
+  abbrev pub IsSound : (reads : List ℕ → Option T → Type 0) → Type 0
+  IsSound reads = (value : T) (text : List ℕ) (result : Option T) → shows value text → reads text result → result ≡ Some value
+
+-- ---- The law
+
+-- How many values an option can be written with.
+abbrev pub Fits : table-Takes → List (List ℕ) → Type 0
+Fits Nothing values = (values ≡ []) ⊎ (values ≡ [ [] ])
+Fits One values = (value : List ℕ) × (values ≡ [ value ])
+Fits Maybe values = (values ≡ []) ⊎ ((value : List ℕ) × (values ≡ [ value ]))
+Fits Many values = ⊤
+
+abbrev pub Back : {Self : Type 0} → table-Takes
+    → (gathers : ℕ → Option (List ℕ) → List scan-Given → Result Self table-Problem → Type 0)
+    → (scatters : Self → List (List ℕ) → Type 0) → (is_sound : Type 0) → Type 0
+Back {Self} takes gathers scatters is_sound =
+    (self : Self) (values : List (List ℕ)) → scatters self values
+    → Fits takes values
+      × (is_sound → (option : ℕ) (default : Option (List ℕ)) (given : List scan-Given) (result : Result Self table-Problem)
+          → values_of given ≡ values → gathers option default given result → result ≡ Ok self)

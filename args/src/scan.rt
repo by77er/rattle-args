@@ -1,0 +1,314 @@
+//! Reads arguments by a table, with no regard to what their values mean.
+
+ghost { use Rattle.args.specs.Grammar as grammar };
+
+use std::ffi::OsString;
+use std::vec::Vec;
+
+use crate::bytes;
+use crate::table::{Named, Opt, Problem, Table, Takes};
+
+/// An option that was given, or a positional argument.
+#[derive(Drop)]
+pub struct Given {
+    /// Its place in the table.
+    pub option: usize,
+    /// The argument that its value is in, or the flag itself.
+    pub at: usize,
+    /// Empty for a flag.
+    pub value: Vec<u8>,
+}
+
+/// What the next argument may be.
+#[derive(Clone, Copy)]
+pub enum Mode {
+    Open,
+    /// After `--`, all are positional.
+    Words,
+    /// The value of this option, which was the argument `at`.
+    Wants { option: usize, at: usize },
+}
+
+/// What one argument leads to.
+#[derive(Drop)]
+pub enum Step {
+    On { given: Vec<Given>, mode: Mode, slot: usize },
+    Enter { command: usize },
+    Fail { problem: Problem },
+}
+
+/// What a name stands for.
+#[derive(Clone, Copy)]
+pub enum Meaning {
+    Asks { problem: Problem },
+    Names { option: usize },
+    Nobody,
+}
+
+/// A whole command line, up to its subcommand.
+#[derive(Drop)]
+pub struct Line {
+    pub given: Vec<Given>,
+    /// The subcommand's place in the table, and the argument that names it. The rest is its own.
+    pub command: Option<(usize, usize)>,
+}
+
+fn find_long(options: &[Opt], name: &[u8]) -> Option<usize>
+    ensures { result ≡ grammar.find_long options.now name.now 0 }
+{
+    let mut at = 0;
+    while at < options.len() {
+        let option = options[at];
+        if !option.positional && option.long.len() > 0 && bytes::same(option.long, name) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+fn find_short(options: &[Opt], letter: u8) -> Option<usize>
+    ensures { result ≡ grammar.find_short options.now letter 0 }
+{
+    let mut at = 0;
+    while at < options.len() {
+        let option = options[at];
+        if !option.positional && option.short != 0 && option.short == letter {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// The positional argument that has this many others before it.
+fn find_slot(options: &[Opt], slot: usize) -> Option<usize>
+    ensures { result ≡ grammar.find_slot options.now slot 0 }
+{
+    let mut at = 0;
+    let mut left = slot;
+    while at < options.len() {
+        if options[at].positional {
+            if left == 0 {
+                return Some(at);
+            }
+            left -= 1;
+        }
+        at += 1;
+    }
+    None
+}
+
+pub fn find_command(commands: &[Named], name: &[u8]) -> Option<usize>
+    ensures { result ≡ grammar.find_command commands.now name.now 0 }
+{
+    let mut at = 0;
+    while at < commands.len() {
+        if bytes::same(commands[at].name, name) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// What `--name` stands for.
+pub fn long_meaning(table: &Table, name: &[u8]) -> Meaning
+    ensures { result ≡ grammar.long_meaning table.now name.now }
+{
+    if bytes::same(name, b"help") {
+        Meaning::Asks { problem: Problem::Help }
+    } else if table.version.len() > 0 && bytes::same(name, b"version") {
+        Meaning::Asks { problem: Problem::Version }
+    } else {
+        match find_long(table.options, name) {
+            Some(option) => Meaning::Names { option },
+            None => Meaning::Nobody,
+        }
+    }
+}
+
+/// What the letter of `-n` stands for.
+pub fn short_meaning(table: &Table, letter: u8) -> Meaning
+    ensures { result ≡ grammar.short_meaning table.now letter }
+{
+    if letter == b'h' {
+        Meaning::Asks { problem: Problem::Help }
+    } else if table.version.len() > 0 && letter == b'V' {
+        Meaning::Asks { problem: Problem::Version }
+    } else {
+        match find_short(table.options, letter) {
+            Some(option) => Meaning::Names { option },
+            None => Meaning::Nobody,
+        }
+    }
+}
+
+/// Whether the option at this place is a flag.
+fn is_flag(options: &[Opt], option: usize) -> bool
+    ensures { result ≡ grammar.is_flag options.now option }
+{
+    if option < options.len() {
+        match options[option].takes {
+            Takes::Nothing => true,
+            _ => false,
+        }
+    } else {
+        false
+    }
+}
+
+fn is_many(options: &[Opt], option: usize) -> bool
+    ensures { result ≡ grammar.is_many options.now option }
+{
+    if option < options.len() {
+        match options[option].takes {
+            Takes::Many => true,
+            _ => false,
+        }
+    } else {
+        false
+    }
+}
+
+fn one(option: usize, at: usize, value: &[u8]) -> Vec<Given>
+    ensures { result ≡ [ types.scan-Given.make option at value.now ] }
+{
+    let mut given = Vec::new();
+    given.push(Given { option, at, value: value.to_vec() });
+    given
+}
+
+/// `text` is what follows the `--`.
+fn long(table: &Table, slot: usize, at: usize, text: &[u8]) -> Step
+    ensures { result ≡ grammar.long table.now slot at text.now }
+{
+    let end = bytes::equals_sign(text);
+    match long_meaning(table, &text[..end]) {
+        Meaning::Asks { problem } => Step::Fail { problem },
+        Meaning::Nobody => Step::Fail { problem: Problem::UnknownOption { at } },
+        Meaning::Names { option } => {
+            if is_flag(table.options, option) {
+                if end < text.len() {
+                    Step::Fail { problem: Problem::UnwantedValue { at, option } }
+                } else {
+                    Step::On { given: one(option, at, &[]), mode: Mode::Open, slot }
+                }
+            } else if end < text.len() {
+                Step::On { given: one(option, at, &text[end + 1..]), mode: Mode::Open, slot }
+            } else {
+                Step::On { given: Vec::new(), mode: Mode::Wants { option, at }, slot }
+            }
+        }
+    }
+}
+
+/// `text` is what follows the `-`: flags, and then maybe an option with its value.
+fn letters(table: &Table, slot: usize, at: usize, text: &[u8]) -> Step
+    ensures { result ≡ grammar.letters table.now slot at [] text.now }
+{
+    let mut given = Vec::new();
+    let mut left = text;
+    while left.len() > 0 {
+        let letter = left[0];
+        match short_meaning(table, letter) {
+            Meaning::Asks { problem } => return Step::Fail { problem },
+            Meaning::Nobody => return Step::Fail { problem: Problem::UnknownLetter { at, letter } },
+            Meaning::Names { option } => {
+                left = &left[1..];
+                if is_flag(table.options, option) {
+                    given.push(Given { option, at, value: Vec::new() });
+                } else if left.len() == 0 {
+                    return Step::On { given, mode: Mode::Wants { option, at }, slot };
+                } else {
+                    let value = if left[0] == b'=' { &left[1..] } else { left };
+                    given.push(Given { option, at, value: value.to_vec() });
+                    return Step::On { given, mode: Mode::Open, slot };
+                }
+            }
+        }
+    }
+    Step::On { given, mode: Mode::Open, slot }
+}
+
+/// A positional argument.
+fn word(table: &Table, mode: Mode, slot: usize, at: usize, text: &[u8]) -> Step
+    requires { slot ≤ at }
+    ensures { result ≡ grammar.word table.now mode slot at text.now }
+{
+    match find_slot(table.options, slot) {
+        None => Step::Fail { problem: Problem::Unexpected { at } },
+        Some(option) => {
+            let next = if is_many(table.options, option) { slot } else { slot + 1 };
+            Step::On { given: one(option, at, text), mode, slot: next }
+        }
+    }
+}
+
+/// A subcommand, if there are any, or else a positional argument.
+fn bare(table: &Table, slot: usize, at: usize, text: &[u8]) -> Step
+    requires { slot ≤ at }
+    ensures { result ≡ grammar.bare table.now slot at text.now }
+{
+    if table.commands.len() == 0 {
+        word(table, Mode::Open, slot, at, text)
+    } else {
+        match find_command(table.commands, text) {
+            Some(command) => Step::Enter { command },
+            None => Step::Fail { problem: Problem::UnknownCommand { at } },
+        }
+    }
+}
+
+fn step(table: &Table, mode: Mode, slot: usize, at: usize, text: &[u8]) -> Step
+    requires { slot ≤ at }
+    ensures { result ≡ grammar.step table.now mode slot at text.now }
+{
+    match mode {
+        Mode::Words => word(table, Mode::Words, slot, at, text),
+        Mode::Wants { option, at: asked } => {
+            if bytes::dashed(text) {
+                Step::Fail { problem: Problem::MissingValue { at: asked, option } }
+            } else {
+                Step::On { given: one(option, at, text), mode: Mode::Open, slot }
+            }
+        }
+        Mode::Open => {
+            if !bytes::dashed(text) {
+                bare(table, slot, at, text)
+            } else if text[1] != b'-' {
+                letters(table, slot, at, &text[1..])
+            } else if text.len() == 2 {
+                Step::On { given: Vec::new(), mode: Mode::Words, slot }
+            } else {
+                long(table, slot, at, &text[2..])
+            }
+        }
+    }
+}
+
+/// Reads the arguments from the one at `from` on.
+pub fn scan(table: &Table, args: &[OsString], from: usize) -> Result<Line, Problem>
+    ensures { result ≡ grammar.scan table.now types.Open 0 from [] (drop from args.now) }
+{
+    let mut given = Vec::new();
+    let mut mode = Mode::Open;
+    let mut slot = 0;
+    let mut at = from;
+    while at < args.len() {
+        match step(table, mode, slot, at, args[at].as_bytes()) {
+            Step::Fail { problem } => return Err(problem),
+            Step::Enter { command } => return Ok(Line { given, command: Some((command, at)) }),
+            Step::On { given: mut more, mode: next, slot: after } => {
+                given.append(&mut more);
+                mode = next;
+                slot = after;
+            }
+        }
+        at += 1;
+    }
+    match mode {
+        Mode::Wants { option, at: asked } => Err(Problem::MissingValue { at: asked, option }),
+        _ => Ok(Line { given, command: None }),
+    }
+}

@@ -1,0 +1,236 @@
+-- What a whole command line gives, by the shape of the struct that describes it.
+from Prim.Native.Nat use suc
+from Rattle.args.specs.Bytes use dashed
+from Rattle.args.specs.Fields use Fits, text_of, values_of
+from Rattle.args.specs.Grammar use scan
+from Rattle.args.specs.Tables use both, is_good
+from Rattle.args.specs.Writing use command_name, written
+from Rattle.args.types use
+    BadTable, Many, Maybe, MissingCommand, Nothing, One, Open, scan-Given, scan-Line, shape-Level, shape-Stop, table-Named,
+    table-Opt, table-Problem, table-Table, table-Takes, write-Parts
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ⊤, ◌⊎◌
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+abbrev pub stop : table-Problem → table-Table → shape-Stop
+stop problem table = record { problem = problem; table = table; path = [] }
+
+-- ---- One field after another
+
+unfoldable pub pick : (option : ℕ) → List scan-Given → List scan-Given
+pick option [] = []
+pick option (one ∷ later) = cond (eqb one.option option) (one ∷ pick option later) (pick option later)
+
+abbrev pub default_in : Option table-Opt → Option (RefValue (List ℕ))
+default_in (Some option) = option.default
+default_in None = None
+
+abbrev pub default_of : List table-Opt → ℕ → Option (RefValue (List ℕ))
+default_of options option = default_in (get_elem? options option)
+
+abbrev pub alike : table-Takes → table-Takes → Bool
+alike Nothing Nothing = true
+alike One One = true
+alike Maybe Maybe = true
+alike Many Many = true
+alike _ _ = false
+
+abbrev pub option_takes : Option table-Opt → table-Takes → Bool
+option_takes (Some option) takes = alike option.takes takes
+option_takes None _ = false
+
+abbrev pub takes_like : List table-Opt → ℕ → table-Takes → Bool
+takes_like options option takes = option_takes (get_elem? options option) takes
+
+abbrev pub no_parts : write-Parts
+no_parts = record { values = []; command = [] }
+
+abbrev pub EndFits : ℕ → table-Table → Bool
+EndFits option table = both (eqb option (length table.options.now)) (eqb (length table.commands.now) 0)
+
+abbrev pub pair_fits : table-Takes → (ℕ → table-Table → Bool) → ℕ → table-Table → Bool
+pair_fits takes later option table =
+    both (ltb option (length table.options.now)) (both (takes_like table.options.now option takes) (later (option + 1) table))
+
+mod _ {F R : Type 0} where
+  -- The first field gets what was given for its option, and the others are read after it.
+  abbrev pub PairGathers :
+      (ℕ → Option (List ℕ) → List scan-Given → Result F table-Problem → Type 0)
+      → (ℕ → shape-Level → Result R shape-Stop → Type 0) → ℕ → shape-Level → Result (F × R) shape-Stop → Type 0
+  PairGathers gathers later option level result =
+      cond (ltb option (length level.table.options.now))
+        ((first : Result F table-Problem)
+          × gathers option (text_of (default_of level.table.options.now option)) (pick option level.line.given) first
+          × elim first [
+              | Err problem ↦ result ≡ Err (stop problem level.table)
+              | Ok it ↦ (rest : Result R shape-Stop) × later (option + 1) level rest
+                  × (result ≡ elim rest [ Ok others ↦ Ok (it, others) | Err problem ↦ Err problem ])
+            ])
+        (result ≡ Err (stop BadTable level.table))
+
+  abbrev pub PairScatters : (F → List (List ℕ) → Type 0) → (table-Table → R → write-Parts → Type 0)
+      → table-Table → F × R → write-Parts → Type 0
+  PairScatters scatters later table it parts =
+      (values : List (List ℕ)) × (rest : write-Parts) × scatters it.0 values × later table it.1 rest
+        × (parts ≡ record { values = values ∷ rest.values; command = rest.command })
+
+-- ---- Whole levels
+
+-- What a struct is split into gives that struct back when it is joined.
+abbrev pub IsSame : {Self Parts : Type 0} → (Self → Parts → Type 0) → (Parts → Self → Type 0) → Type 0
+IsSame {Self} {Parts} splits joins = (self : Self) (parts : Parts) (other : Self) → splits self parts → joins parts other → other ≡ self
+
+-- This is the whole meaning of a command line. The table has to make sense and to fit the struct. Then `scan` reads the
+-- arguments from the one at `from` on, and the fields are made of what it found.
+abbrev pub Reads : {Self Fields : Type 0} → table-Table → (ℕ → table-Table → Bool)
+    → (ℕ → shape-Level → Result Fields shape-Stop → Type 0) → (Fields → Self → Type 0)
+    → List (List ℕ) → ℕ → Result Self shape-Stop → Type 0
+Reads {Self} {Fields} table fits gathers joins args from result =
+    cond (both (is_good table) (fits 0 table))
+      (elim (scan table Open 0 from [] (drop from args)) [
+        | Err problem ↦ result ≡ Err (stop problem table)
+        | Ok line ↦ (fields : Result Fields shape-Stop)
+            × gathers 0 (record { table = table; line = line; args = record { now = args } }) fields
+            × elim fields [
+                | Err problem ↦ result ≡ Err problem
+                | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
+              ]
+      ])
+      (result ≡ Err (stop BadTable table))
+
+abbrev pub Writes : {Self Fields : Type 0} → table-Table → (table-Table → Fields → write-Parts → Type 0)
+    → (Self → Fields → Type 0) → Self → List (List ℕ) → Type 0
+Writes {Fields} table scatters splits self args =
+    (fields : Fields) × (parts : write-Parts) × splits self fields × scatters table fields parts × (args ≡ written table parts)
+
+-- When whatever is written is read back: the table makes sense and is the struct's own, and the struct's parts are sound.
+abbrev pub LevelIsSound : {Self Fields : Type 0} → table-Table → (ℕ → table-Table → Bool) → (is_sound : Type 0)
+    → (Self → Fields → Type 0) → (Fields → Self → Type 0) → Type 0
+LevelIsSound table fits is_sound splits joins = (both (is_good table) (fits 0 table) ≡ true) × is_sound × IsSame splits joins
+
+-- ---- Subcommands
+
+abbrev pub sub_fits : (ℕ → Bool) → ℕ → table-Table → Bool
+sub_fits counts option table =
+    both (eqb option (length table.options.now))
+      (both (ltb 0 (length table.commands.now)) (counts (length table.commands.now)))
+
+mod _ {Self Cases : Type 0} (reads : ℕ → List (List ℕ) → ℕ → Result Cases shape-Stop → Type 0) (joins : Cases → Self → Type 0) where
+  -- The subcommand gets every argument after its name. An error there says which subcommand it is in.
+  abbrev pub ReadsCommand : shape-Level → (command at : ℕ) → Result Self shape-Stop → Type 0
+  ReadsCommand level command at result =
+      cond (ltb at (length level.args.now))
+        ((cases : Result Cases shape-Stop) × reads command level.args.now (at + 1) cases × elim cases [
+          | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
+          | Err it ↦ (name : RefValue (List ℕ)) × (name.now ≡ command_name level.table.commands.now command)
+              × (result ≡ Err (record { problem = it.problem; table = it.table; path = it.path ++ [ name ] }))
+        ])
+        (result ≡ Err (stop BadTable level.table))
+
+  abbrev pub SubGathers : ℕ → shape-Level → Result Self shape-Stop → Type 0
+  SubGathers _ level result =
+      elim level.line.command [
+        | None ↦ result ≡ Err (stop MissingCommand level.table)
+        | Some found ↦ ReadsCommand level found.0 found.1 result
+      ]
+
+  abbrev pub MaybeSubGathers : ℕ → shape-Level → Result (Option Self) shape-Stop → Type 0
+  MaybeSubGathers _ level result =
+      elim level.line.command [
+        | None ↦ result ≡ Ok None
+        | Some found ↦ (it : Result Self shape-Stop) × ReadsCommand level found.0 found.1 it
+            × (result ≡ elim it [ Ok self ↦ Ok (Some self) | Err problem ↦ Err problem ])
+      ]
+
+mod _ {Self Cases : Type 0} (writes : List table-Named → Cases → List (List ℕ) → Type 0) (splits : Self → Cases → Type 0) where
+  abbrev pub SubScatters : table-Table → Self → write-Parts → Type 0
+  SubScatters table self parts =
+      (cases : Cases) × (args : List (List ℕ)) × splits self cases × writes table.commands.now cases args
+        × (parts ≡ record { values = []; command = args })
+
+  abbrev pub MaybeSubScatters : table-Table → Option Self → write-Parts → Type 0
+  MaybeSubScatters table (Some self) parts = SubScatters table self parts
+  MaybeSubScatters table None parts = parts ≡ no_parts
+
+-- ---- One case after another
+
+abbrev pub no_table : table-Table
+no_table = record {
+  options = record { now = [] }; commands = record { now = [] }; version = record { now = [] }; about = record { now = [] } }
+
+abbrev pub one_more : (ℕ → Bool) → ℕ → Bool
+one_more counts count = both (ltb 0 count) (counts (count - 1))
+
+mod _ {A R Both : Type 0} (this : A → Both) (other : R → Both) where
+  abbrev pub CaseWrites : (List (List ℕ) → A → Type 0) → (List table-Named → R → List (List ℕ) → Type 0)
+      → List table-Named → Both → List (List ℕ) → Type 0
+  CaseWrites writes later commands self written =
+      ((it : A) × (own : List (List ℕ)) × (self ≡ this it) × writes own it × (written ≡ command_name commands 0 ∷ own))
+      ⊎ ((it : R) × (self ≡ other it) × later (drop 1 commands) it written)
+
+  abbrev pub CaseReads : (List (List ℕ) → ℕ → Result A shape-Stop → Type 0)
+      → (ℕ → List (List ℕ) → ℕ → Result R shape-Stop → Type 0) → ℕ → List (List ℕ) → ℕ → Result Both shape-Stop → Type 0
+  CaseReads reads later case args from result =
+      cond (eqb case 0)
+        ((it : Result A shape-Stop) × reads args from it
+          × (result ≡ elim it [ Ok self ↦ Ok (this self) | Err problem ↦ Err problem ]))
+        ((it : Result R shape-Stop) × later (case - 1) args from it
+          × (result ≡ elim it [ Ok self ↦ Ok (other self) | Err problem ↦ Err problem ]))
+
+-- ---- The laws
+
+-- For each option from the one at `option` on, what was given for it is what it was written with.
+unfoldable pub Given : (option : ℕ) → List scan-Given → List (List (List ℕ)) → Type 0
+Given option given [] = ⊤
+Given option given (values ∷ later) = (values_of (pick option given) ≡ values) × Given (option + 1) given later
+
+-- Each option can be written with as many values as it has.
+unfoldable pub AllFit : List table-Opt → List (List (List ℕ)) → Type 0
+AllFit [] [] = ⊤
+AllFit (option ∷ later) (values ∷ rest) = Fits option.takes values × AllFit later rest
+AllFit [] (_ ∷ _) = ⊥
+AllFit (_ ∷ _) [] = ⊥
+
+-- A line has the subcommand that was written, if any, and its own arguments are the rest of the line.
+abbrev pub CommandIs : shape-Level → (command : List (List ℕ)) → Type 0
+CommandIs level written =
+    (written ≡ [] → level.line.command ≡ None)
+      × ((command : ℕ) (own : List (List ℕ)) → command < length level.table.commands.now
+          → written ≡ command_name level.table.commands.now command ∷ own
+          → (at : ℕ) × (level.line.command ≡ Some (command, at)) × (at < length level.args.now)
+            × (drop (at + 1) level.args.now ≡ own))
+
+-- A subcommand is written as its name and its arguments.
+abbrev pub IsCommand : List table-Named → List (List ℕ) → Type 0
+IsCommand commands written =
+    (written ≡ []) ⊎ ((command : ℕ) × (own : List (List ℕ)) × (command < length commands)
+      × (written ≡ command_name commands command ∷ own))
+
+-- What fields are written as can be put in a command line. If that gives each option the same again, so do the fields.
+abbrev pub PartsBack : {Self : Type 0} → (ℕ → shape-Level → Result Self shape-Stop → Type 0) → (is_sound : Type 0)
+    → Self → table-Table → ℕ → write-Parts → Type 0
+PartsBack {Self} gathers is_sound self table option parts =
+    AllFit (drop option table.options.now) parts.values
+      × IsCommand table.commands.now parts.command
+      × (is_sound → (level : shape-Level) (result : Result Self shape-Stop) → level.table ≡ table
+          → Given option level.line.given parts.values → CommandIs level parts.command
+          → gathers option level result → result ≡ Ok self)
+
+abbrev pub FieldsBack : {Self : Type 0} → (ℕ → table-Table → Bool) → (ℕ → shape-Level → Result Self shape-Stop → Type 0)
+    → (table-Table → Self → write-Parts → Type 0) → (is_sound : Type 0) → Type 0
+FieldsBack {Self} fits gathers scatters is_sound =
+    (self : Self) (table : table-Table) (option : ℕ) (parts : write-Parts)
+    → scatters table self parts → fits option table ≡ true → PartsBack gathers is_sound self table option parts
+
+abbrev pub CasesBack : {Self : Type 0} → (ℕ → Bool) → (ℕ → List (List ℕ) → ℕ → Result Self shape-Stop → Type 0)
+    → (List table-Named → Self → List (List ℕ) → Type 0) → (is_sound : Type 0) → Type 0
+CasesBack {Self} counts reads writes is_sound =
+    (self : Self) (commands : List table-Named) (written : List (List ℕ))
+    → writes commands self written → counts (length commands) ≡ true
+    → (command : ℕ) × (own : List (List ℕ)) × (command < length commands)
+      × (written ≡ command_name commands command ∷ own)
+      × (is_sound → (args : List (List ℕ)) (from : ℕ) (result : Result Self shape-Stop)
+          → drop from args ≡ own → reads command args from result → result ≡ Ok self)

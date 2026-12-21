@@ -1,0 +1,405 @@
+//! The shape of a whole struct or enum: the types that a derive writes, and what they mean.
+//!
+//! A struct is its fields as nested pairs, `(A, (B, ()))`, and an enum of subcommands is a `Case<A, Case<B, NoCase>>`. All
+//! theorems are about these.
+
+ghost { use Rattle.args.specs.Shapes as shapes };
+
+use std::ffi::OsString;
+use std::marker::Model;
+use std::vec::Vec;
+
+use crate::check;
+use crate::field::Field;
+use crate::scan::{scan, Given, Line};
+use crate::table::{Named, Opt, Problem, Table, Takes};
+use crate::write::{command_name, write, Parts};
+
+/// Why there are no options to give back, and in which subcommand.
+#[derive(Drop)]
+pub struct Stop {
+    pub problem: Problem,
+    /// The table of the program or the subcommand that this is about.
+    pub table: Table,
+    /// The names of the subcommands that lead there, innermost first.
+    pub path: Vec<&'static [u8]>,
+}
+
+/// The arguments of a program, or of one of its subcommands.
+#[derive(Drop)]
+pub struct Level<'a> {
+    pub table: Table,
+    pub line: Line,
+    /// All the program's arguments.
+    pub args: &'a [OsString],
+}
+
+fn stop(problem: Problem, table: &Table) -> Stop
+    ensures { result ≡ shapes.stop problem table.now }
+{
+    Stop { problem, table: *table, path: Vec::new() }
+}
+
+/// A struct that describes options. Derive it with `#[derive(Args)]`.
+pub trait Args: Drop {
+    type Fields: Fields;
+
+    /// Holds of a struct and what `split` may make of it. By default this says nothing.
+    ghost splits: { Self → Self-Fields → Type 0 } = { λ _ _. ⊤ };
+    /// Holds of fields and what `join` may make of them. By default this says nothing.
+    ghost joins: { Self-Fields → Self → Type 0 } = { λ _ _. ⊤ };
+
+    const TABLE: Table;
+
+    fn split(self) -> Self::Fields
+        ensures { splits self result };
+
+    fn join(fields: Self::Fields) -> Self
+        ensures { joins fields result };
+}
+
+/// An enum of subcommands. Derive it with `#[derive(Commands)]`.
+pub trait Commands: Drop {
+    type Cases: Cases;
+
+    ghost splits: { Self → Self-Cases → Type 0 } = { λ _ _. ⊤ };
+    ghost joins: { Self-Cases → Self → Type 0 } = { λ _ _. ⊤ };
+
+    const COMMANDS: &'static [Named];
+
+    fn split(self) -> Self::Cases
+        ensures { splits self result };
+
+    fn join(cases: Self::Cases) -> Self
+        ensures { joins cases result };
+}
+
+/// All the fields of a struct, from one of them on.
+pub trait Fields: Drop {
+    /// Whether the table's options, from this place on, are those of these fields.
+    ghost fits_as: { ℕ → types.table-Table → Bool };
+    ghost gathers: { ℕ → types.shape-Level → Result Self types.shape-Stop → Type 0 };
+    /// What the fields are written as, by the program's table.
+    ghost scatters: { types.table-Table → Self → types.write-Parts → Type 0 };
+    ghost is_sound: { Type 0 };
+    ghost back: { shapes.FieldsBack fits_as gathers scatters is_sound };
+
+    fn fits(option: usize, table: &Table) -> bool
+        ensures { result ≡ fits_as option table.now };
+
+    fn gather(option: usize, level: &Level<'_>) -> Result<Self, Stop>
+        ensures { gathers option level.now result };
+
+    fn scatter(self, table: &Table) -> Parts
+        ensures { scatters table.now self result };
+}
+
+/// All the cases of an enum, from one of them on.
+pub trait Cases: Drop {
+    /// Whether there are this many.
+    ghost counts: { ℕ → Bool };
+    /// What the arguments after a subcommand's name give. It is known by how many cases come before it.
+    ghost reads: { ℕ → List (List ℕ) → ℕ → Result Self types.shape-Stop → Type 0 };
+    /// The subcommand's name, out of these, and its arguments.
+    ghost writes: { List types.table-Named → Self → List (List ℕ) → Type 0 };
+    ghost is_sound: { Type 0 };
+    ghost back: { shapes.CasesBack counts reads writes is_sound };
+
+    fn count(count: usize) -> bool
+        ensures { result ≡ counts count };
+
+    fn read(case: usize, args: &[OsString], from: usize) -> Result<Self, Stop>
+        ensures { reads case args.now from result };
+
+    fn write(self, commands: &[Named]) -> Vec<OsString>
+        ensures { writes commands.now self result };
+}
+
+/// What was given for one option.
+fn pick(given: &[Given], option: usize) -> Vec<Given>
+    ensures { result ≡ shapes.pick option given.now }
+{
+    let mut picked = Vec::new();
+    let mut left = given;
+    while left.len() > 0 {
+        if left[0].option == option {
+            picked.push(Given { option: left[0].option, at: left[0].at, value: left[0].value.as_slice().to_vec() });
+        }
+        left = &left[1..];
+    }
+    picked
+}
+
+fn default_of(options: &[Opt], option: usize) -> Option<&'static str>
+    ensures { result ≡ shapes.default_of options.now option }
+{
+    if option < options.len() { options[option].default } else { None }
+}
+
+fn takes_like(options: &[Opt], option: usize, takes: Takes) -> bool
+    ensures { result ≡ shapes.takes_like options.now option takes }
+{
+    if option < options.len() {
+        match (options[option].takes, takes) {
+            (Takes::Nothing, Takes::Nothing) => true,
+            (Takes::One, Takes::One) => true,
+            (Takes::Maybe, Takes::Maybe) => true,
+            (Takes::Many, Takes::Many) => true,
+            _ => false,
+        }
+    } else {
+        false
+    }
+}
+
+impl Fields for () {
+    ghost fits_as = { shapes.EndFits };
+    ghost gathers = { λ _ _ result. result ≡ Ok tt };
+    ghost scatters = { λ _ _ parts. parts ≡ shapes.no_parts };
+    ghost is_sound = { ⊤ };
+
+    fn fits(option: usize, table: &Table) -> bool {
+        option == table.options.len() && table.commands.len() == 0
+    }
+
+    fn gather(_option: usize, _level: &Level<'_>) -> Result<(), Stop> {
+        Ok(())
+    }
+
+    fn scatter(self, _table: &Table) -> Parts {
+        Parts { values: Vec::new(), command: Vec::new() }
+    }
+}
+
+impl<F: Field, R: Fields> Fields for (F, R) {
+    ghost fits_as = { shapes.pair_fits F-Field.takes_as R-Fields.fits_as };
+    ghost gathers = { shapes.PairGathers F-Field.gathers R-Fields.gathers };
+    ghost scatters = { shapes.PairScatters F-Field.scatters R-Fields.scatters };
+    ghost is_sound = { F-Field.is_sound × R-Fields.is_sound };
+
+    fn fits(option: usize, table: &Table) -> bool {
+        option < table.options.len() && takes_like(table.options, option, F::takes()) && R::fits(option + 1, table)
+    }
+
+    fn gather(option: usize, level: &Level<'_>) -> Result<(F, R), Stop> {
+        if option >= level.table.options.len() {
+            return Err(stop(Problem::BadTable, &level.table));
+        }
+        let given = pick(&level.line.given, option);
+        match F::gather(option, default_of(level.table.options, option), given) {
+            Err(problem) => Err(stop(problem, &level.table)),
+            Ok(first) => match R::gather(option + 1, level) {
+                Err(stop) => Err(stop),
+                Ok(rest) => Ok((first, rest)),
+            },
+        }
+    }
+
+    fn scatter(self, table: &Table) -> Parts {
+        let (first, rest) = self;
+        let mut values = Vec::new();
+        values.push(first.scatter());
+        let Parts { values: mut later, command } = rest.scatter(table);
+        values.append(&mut later);
+        Parts { values, command }
+    }
+}
+
+/// A subcommand that has to be given. It comes after all the options.
+#[derive(Drop)]
+pub struct Sub<C: Commands>(pub C);
+
+impl<C: Commands> Model for Sub<C> {
+    ghost Value = { C };
+    ghost Sub = { λ it. it };
+}
+
+/// A subcommand that may be left out.
+#[derive(Drop)]
+pub struct MaybeSub<C: Commands>(pub Option<C>);
+
+impl<C: Commands> Model for MaybeSub<C> {
+    ghost Value = { Option C };
+    ghost MaybeSub = { λ it. it };
+}
+
+/// The subcommand of a line, if it has one.
+fn read_command<C: Commands>(level: &Level<'_>, command: usize, at: usize) -> Result<C, Stop>
+    ensures { shapes.ReadsCommand C-Cases-Cases.reads C-Commands.joins level.now command at result }
+{
+    if at >= level.args.len() {
+        return Err(stop(Problem::BadTable, &level.table));
+    }
+    match C::Cases::read(command, level.args, at + 1) {
+        Ok(cases) => Ok(C::join(cases)),
+        Err(Stop { problem, table, path }) => {
+            let mut path = path;
+            path.push(command_name(level.table.commands, command));
+            Err(Stop { problem, table, path })
+        }
+    }
+}
+
+impl<C: Commands> Fields for Sub<C> {
+    ghost fits_as = { shapes.sub_fits C-Cases-Cases.counts };
+    ghost gathers = { shapes.SubGathers C-Cases-Cases.reads C-Commands.joins };
+    ghost scatters = { shapes.SubScatters C-Cases-Cases.writes C-Commands.splits };
+    ghost is_sound = { shapes.IsSame C-Commands.splits C-Commands.joins × C-Cases-Cases.is_sound };
+
+    fn fits(option: usize, table: &Table) -> bool {
+        option == table.options.len() && table.commands.len() > 0 && C::Cases::count(table.commands.len())
+    }
+
+    fn gather(_option: usize, level: &Level<'_>) -> Result<Sub<C>, Stop> {
+        match level.line.command {
+            None => Err(stop(Problem::MissingCommand, &level.table)),
+            Some((command, at)) => match read_command::<C>(level, command, at) {
+                Ok(it) => Ok(Sub(it)),
+                Err(stop) => Err(stop),
+            },
+        }
+    }
+
+    fn scatter(self, table: &Table) -> Parts {
+        let Sub(it) = self;
+        Parts { values: Vec::new(), command: it.split().write(table.commands) }
+    }
+}
+
+impl<C: Commands> Fields for MaybeSub<C> {
+    ghost fits_as = { shapes.sub_fits C-Cases-Cases.counts };
+    ghost gathers = { shapes.MaybeSubGathers C-Cases-Cases.reads C-Commands.joins };
+    ghost scatters = { shapes.MaybeSubScatters C-Cases-Cases.writes C-Commands.splits };
+    ghost is_sound = { shapes.IsSame C-Commands.splits C-Commands.joins × C-Cases-Cases.is_sound };
+
+    fn fits(option: usize, table: &Table) -> bool {
+        option == table.options.len() && table.commands.len() > 0 && C::Cases::count(table.commands.len())
+    }
+
+    fn gather(_option: usize, level: &Level<'_>) -> Result<MaybeSub<C>, Stop> {
+        match level.line.command {
+            None => Ok(MaybeSub(None)),
+            Some((command, at)) => match read_command::<C>(level, command, at) {
+                Ok(it) => Ok(MaybeSub(Some(it))),
+                Err(stop) => Err(stop),
+            },
+        }
+    }
+
+    fn scatter(self, table: &Table) -> Parts {
+        let MaybeSub(it) = self;
+        match it {
+            None => Parts { values: Vec::new(), command: Vec::new() },
+            Some(it) => Parts { values: Vec::new(), command: it.split().write(table.commands) },
+        }
+    }
+}
+
+fn rest_of(commands: &[Named]) -> &[Named]
+    ensures { result.now ≡ drop 1 commands.now }
+{
+    if commands.len() > 0 { &commands[1..] } else { commands }
+}
+
+/// The first subcommand, or one of the later ones.
+#[derive(Drop)]
+pub enum Case<A: Args, R: Cases> {
+    This(A),
+    Later(R),
+}
+
+/// There are no more subcommands.
+#[derive(Clone, Copy)]
+pub enum NoCase {}
+
+impl Cases for NoCase {
+    ghost counts = { λ count. eqb count 0 };
+    ghost reads = { λ _ _ _ result. result ≡ Err (shapes.stop types.BadTable shapes.no_table) };
+    ghost writes = { λ _ _ _. ⊥ };
+    ghost is_sound = { ⊤ };
+
+    fn count(count: usize) -> bool {
+        count == 0
+    }
+
+    fn read(_case: usize, _args: &[OsString], _from: usize) -> Result<NoCase, Stop> {
+        Err(stop(Problem::BadTable, &Table { options: &[], commands: &[], version: "", about: "" }))
+    }
+
+    fn write(self, _commands: &[Named]) -> Vec<OsString> {
+        match self {}
+    }
+}
+
+impl<A: Args, R: Cases> Cases for Case<A, R> {
+    ghost counts = { shapes.one_more R-Cases.counts };
+    ghost reads = {
+        shapes.CaseReads types.This types.Later (shapes.Reads A-Args.TABLE A-Fields-Fields.fits_as A-Fields-Fields.gathers A-Args.joins)
+          R-Cases.reads
+    };
+    ghost writes = {
+        shapes.CaseWrites types.This types.Later
+          (λ own it. shapes.Writes A-Args.TABLE A-Fields-Fields.scatters A-Args.splits it own) R-Cases.writes
+    };
+    ghost is_sound = {
+        shapes.LevelIsSound A-Args.TABLE A-Fields-Fields.fits_as A-Fields-Fields.is_sound A-Args.splits A-Args.joins
+          × R-Cases.is_sound
+    };
+
+    fn count(count: usize) -> bool {
+        count > 0 && R::count(count - 1)
+    }
+
+    fn read(case: usize, args: &[OsString], from: usize) -> Result<Case<A, R>, Stop> {
+        if case == 0 {
+            match read_from::<A>(args, from) {
+                Ok(it) => Ok(Case::This(it)),
+                Err(stop) => Err(stop),
+            }
+        } else {
+            match R::read(case - 1, args, from) {
+                Ok(it) => Ok(Case::Later(it)),
+                Err(stop) => Err(stop),
+            }
+        }
+    }
+
+    fn write(self, commands: &[Named]) -> Vec<OsString> {
+        match self {
+            Case::This(it) => {
+                let mut args = Vec::new();
+                args.push(OsString::from_vec(command_name(commands, 0).to_vec()));
+                let mut own = write_all(it);
+                args.append(&mut own);
+                args
+            }
+            Case::Later(it) => it.write(rest_of(commands)),
+        }
+    }
+}
+
+/// Reads the arguments from the one at `from` on.
+pub fn read_from<A: Args>(args: &[OsString], from: usize) -> Result<A, Stop>
+    ensures {
+        shapes.Reads A-Args.TABLE A-Fields-Fields.fits_as A-Fields-Fields.gathers A-Args.joins args.now from result
+    }
+{
+    let table = A::TABLE;
+    if !check::is_good(&table) || !A::Fields::fits(0, &table) {
+        return Err(stop(Problem::BadTable, &table));
+    }
+    match scan(&table, args, from) {
+        Err(problem) => Err(stop(problem, &table)),
+        Ok(line) => match A::Fields::gather(0, &Level { table, line, args }) {
+            Ok(fields) => Ok(A::join(fields)),
+            Err(stop) => Err(stop),
+        },
+    }
+}
+
+/// Writes options as arguments, in one standard form.
+pub fn write_all<A: Args>(options: A) -> Vec<OsString>
+    ensures { shapes.Writes A-Args.TABLE A-Fields-Fields.scatters A-Args.splits options result }
+{
+    write(&A::TABLE, options.split().scatter(&A::TABLE))
+}

@@ -1,0 +1,104 @@
+-- The round trip of a whole struct, field by field.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Fields use Back, Fits, text_of, values_of
+from Rattle.args.specs.Shapes use
+    AllFit, CommandIs, EndFits, FieldsBack, Given, IsCommand, PairGathers, PairScatters, PartsBack, alike, default_of, no_parts,
+    option_takes, pair_fits, pick, stop, takes_like
+from Rattle.args.specs.Tables use both
+from Rattle.args.types use
+    Many, Maybe, Nothing, One, scan-Given, shape-Level, shape-Stop, table-Opt, table-Problem, table-Table, table-Takes,
+    write-Parts
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤
+from native.Bool use ltb
+from native.List use drop, get_elem?, length, lengths
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌∙◌
+
+pub both_are : (a b : Bool) → both a b ≡ true → (a ≡ true) × (b ≡ true)
+both_are true b is = (refl, is)
+both_are false b is = grind only (is)
+
+pub chosen : {Yes No : Type 0} (test : Bool) → test ≡ true → cond test Yes No → Yes
+chosen true _ it = it
+chosen false is _ = grind only (is)
+
+pub same_takes : (one other : table-Takes) → alike one other ≡ true → one ≡ other
+same_takes Nothing Nothing _ = refl
+same_takes One One _ = refl
+same_takes Maybe Maybe _ = refl
+same_takes Many Many _ = refl
+same_takes _ _ is = grind (is)
+
+pub drop_all : {A : Type 0} (all : List A) → drop (length all) all ≡ []
+drop_all [] = refl
+drop_all (_ ∷ later) = drop_all later
+
+pub drop_next : {A : Type 0} (at : ℕ) (all : List A) → at < length all
+    → (it : A) × (get_elem? all at ≡ Some it) × (drop at all ≡ it ∷ drop (at + 1) all)
+drop_next zero (it ∷ later) inside = (it, refl, refl)
+drop_next (suc at) (_ ∷ later) inside =
+    let (it, is, rest) = drop_next at later (omega (inside)) in (it, is, grind (rest))
+drop_next _ [] inside = absurd (omega (inside))
+
+pub end_fits : (options : List table-Opt) (option : ℕ) → option ≡ length options → AllFit (drop option options) []
+unfolding AllFit
+end_fits options option is = subst (λ it. AllFit it []) (sym all) tt where
+  all : drop option options ≡ []
+  all = grind (drop_all options, is)
+
+pub end_back : FieldsBack EndFits (λ _ _ result. result ≡ Ok tt) (λ _ _ parts. parts ≡ no_parts) ⊤
+end_back self table option parts are fits =
+    subst (PartsBack (λ _ _ result. result ≡ Ok tt) ⊤ self table option) (sym are)
+      (end_fits table.options.now option (grind (fits)), inl refl, λ _ _ _ _ _ _ is. is)
+
+pair_result : {F R : Type 0} (first : Result F table-Problem) (one : F) → first ≡ Ok one → (table : table-Table)
+    → (Later : Result R shape-Stop → Type 0) (others : R) → ((rest : Result R shape-Stop) → Later rest → rest ≡ Ok others)
+    → (result : Result (F × R) shape-Stop)
+    → elim first [
+        | Err problem ↦ result ≡ Err (stop problem table)
+        | Ok it ↦ (rest : Result R shape-Stop) × Later rest
+            × (result ≡ elim rest [ Ok others ↦ Ok (it, others) | Err problem ↦ Err problem ])
+      ]
+    → result ≡ Ok (one, others)
+pair_result (Ok first) one is table Later others back result (Ok rest, later, same) =
+    grind only (is, back (Ok rest) later, same)
+pair_result (Ok first) one is table Later others back result (Err rest, later, same) =
+    grind only (back (Err rest) later)
+pair_result (Err _) one is _ _ _ _ _ _ = grind only (is)
+
+pair_fit : (takes : table-Takes) (options : List table-Opt) (option : ℕ) (values : List (List ℕ)) (later : List (List (List ℕ)))
+    → option < length options → takes_like options option takes ≡ true → Fits takes values
+    → AllFit (drop (option + 1) options) later → AllFit (drop option options) (values ∷ later)
+unfolding AllFit
+pair_fit takes options option values later inside alike_is fit rest =
+    let (it, is, next) = drop_next option options inside in
+    subst (λ all. AllFit all (values ∷ later)) (sym next)
+      (subst (λ takes. Fits takes values) (sym (same_takes it.takes takes (grind (is, alike_is)))) fit, rest)
+
+pub pair_back : {F R : Type 0} (takes : table-Takes)
+    (gathers : ℕ → Option (List ℕ) → List scan-Given → Result F table-Problem → Type 0)
+    (scatters : F → List (List ℕ) → Type 0) (is_sound : Type 0) → Back takes gathers scatters is_sound
+    → (later_fits : ℕ → table-Table → Bool) (later_gathers : ℕ → shape-Level → Result R shape-Stop → Type 0)
+    (later_scatters : table-Table → R → write-Parts → Type 0) (later_is_sound : Type 0)
+    → FieldsBack later_fits later_gathers later_scatters later_is_sound
+    → FieldsBack (pair_fits takes later_fits) (PairGathers gathers later_gathers) (PairScatters scatters later_scatters)
+        (is_sound × later_is_sound)
+unfolding Given
+pair_back takes gathers scatters is_sound back later_fits later_gathers later_scatters later_is_sound later_back
+  self table option parts (values, rest, first_are, rest_are, are) fits =
+    let (inside, others) = both_are (ltb option (length table.options.now)) _ fits in
+    let (alike_is, later_fit) = both_are (takes_like table.options.now option takes) _ others in
+    let (fit, one_back) = back self.0 values first_are in
+    let (rest_fit, command, all_back) = later_back self.1 table (option + 1) rest rest_are later_fit in
+    subst (PartsBack (PairGathers gathers later_gathers) (is_sound × later_is_sound) self table option) (sym are)
+      ( pair_fit takes table.options.now option values rest.values (grind (inside)) alike_is fit rest_fit
+      , command
+      , λ sound level result same given command_is it.
+          let (first, first_is, rest_is) = chosen (ltb option (length level.table.options.now)) (grind only (inside, same)) it in
+          pair_result first self.0
+            (one_back sound.0 option (text_of (default_of level.table.options.now option)) (pick option level.line.given) first
+              given.0 first_is)
+            level.table (later_gathers (option + 1) level) self.1
+            (λ rest rest_is. all_back sound.1 level rest same given.1 command_is rest_is) result rest_is )

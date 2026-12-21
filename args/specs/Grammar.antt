@@ -1,0 +1,164 @@
+-- What a command line means. `scan` reads it from left to right, one argument at a time, and says so for each error too.
+-- `Lines.antt` has the same as rules for writing command lines, with no mention of how they are read.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Bytes use dashed, equals_sign, is_empty, same
+from Rattle.args.types use
+    Asks, Enter, Fail, Help, Many, MissingValue, Names, Nobody, Nothing, On, Open, Unexpected, UnknownCommand, UnknownLetter,
+    UnknownOption, UnwantedValue, Version, Wants, Words, scan-Given, scan-Line, scan-Meaning, scan-Mode, scan-Step, table-Named,
+    table-Opt, table-Problem, table-Table, table-Takes
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+
+-- ---- Names
+
+abbrev pub is_long : table-Opt → List ℕ → Bool
+is_long option name = cond option.positional false (cond (is_empty option.long.now) false (same option.long.now name))
+
+abbrev pub is_short : table-Opt → ℕ → Bool
+is_short option letter = cond option.positional false (cond (eqb option.short 0) false (eqb option.short letter))
+
+-- The first option with this name, where the options are counted from `at` on.
+unfoldable pub find_long : List table-Opt → (name : List ℕ) → (at : ℕ) → Option ℕ
+find_long [] _ _ = None
+find_long (option ∷ later) name at = cond (is_long option name) (Some at) (find_long later name (suc at))
+
+unfoldable pub find_short : List table-Opt → (letter : ℕ) → (at : ℕ) → Option ℕ
+find_short [] _ _ = None
+find_short (option ∷ later) letter at = cond (is_short option letter) (Some at) (find_short later letter (suc at))
+
+-- The positional argument that has `slot` others before it.
+unfoldable pub find_slot : List table-Opt → (slot : ℕ) → (at : ℕ) → Option ℕ
+find_slot [] _ _ = None
+find_slot (option ∷ later) slot at =
+    cond option.positional
+      (elim slot [ zero ↦ Some at | suc fewer ↦ find_slot later fewer (suc at) ])
+      (find_slot later slot (suc at))
+
+unfoldable pub find_command : List table-Named → (name : List ℕ) → (at : ℕ) → Option ℕ
+find_command [] _ _ = None
+find_command (command ∷ later) name at = cond (same command.name.now name) (Some at) (find_command later name (suc at))
+
+abbrev pub meaning_of : Option ℕ → scan-Meaning
+meaning_of (Some option) = Names option
+meaning_of None = Nobody
+
+abbrev pub has_version : table-Table → Bool
+has_version table = ltb 0 (length table.version.now)
+
+-- What `--name` stands for.
+abbrev pub long_meaning : table-Table → List ℕ → scan-Meaning
+long_meaning table name =
+    cond (same name [ b'h', b'e', b'l', b'p' ]) (Asks Help)
+      (cond (cond (has_version table) (same name [ b'v', b'e', b'r', b's', b'i', b'o', b'n' ]) false) (Asks Version)
+        (meaning_of (find_long table.options.now name 0)))
+
+-- What `-n` stands for.
+abbrev pub short_meaning : table-Table → ℕ → scan-Meaning
+short_meaning table letter =
+    cond (eqb letter b'h') (Asks Help)
+      (cond (cond (has_version table) (eqb letter b'V') false) (Asks Version)
+        (meaning_of (find_short table.options.now letter 0)))
+
+abbrev pub takes_nothing : Option table-Opt → Bool
+takes_nothing (Some option) = elim option.takes [ Nothing ↦ true | _ ↦ false ]
+takes_nothing None = false
+
+abbrev pub takes_many : Option table-Opt → Bool
+takes_many (Some option) = elim option.takes [ Many ↦ true | _ ↦ false ]
+takes_many None = false
+
+abbrev pub is_flag : List table-Opt → ℕ → Bool
+is_flag options option = takes_nothing (get_elem? options option)
+
+abbrev pub is_many : List table-Opt → ℕ → Bool
+is_many options option = takes_many (get_elem? options option)
+
+-- ---- One argument
+
+abbrev pub given : (option at : ℕ) → List ℕ → scan-Given
+given option at value = record { option = option; at = at; value = value }
+
+-- `--name` or `--name=value`, without the dashes.
+abbrev pub long : table-Table → (slot at : ℕ) → List ℕ → scan-Step
+long table slot at text =
+    let has_value = ltb (equals_sign text) (length text) in
+    elim (long_meaning table (take (equals_sign text) text)) [
+      | Asks problem ↦ Fail problem
+      | Nobody ↦ Fail (UnknownOption at)
+      | Names option ↦
+          cond (is_flag table.options.now option)
+            (cond has_value (Fail (UnwantedValue at option)) (On [ given option at [] ] Open slot))
+            (cond has_value (On [ given option at (drop (equals_sign text + 1) text) ] Open slot) (On [] (Wants option at) slot))
+    ]
+
+-- An option of one letter, and what comes right after it: `-n`, `-nvalue` or `-n=value`.
+abbrev pub attached : (before : List scan-Given) → (option slot at : ℕ) → List ℕ → scan-Step
+attached before option slot at [] = On before (Wants option at) slot
+attached before option slot at (letter ∷ later) =
+    On (before ++ [ given option at (cond (eqb letter b'=') later (letter ∷ later)) ]) Open slot
+
+-- `-abc`, without the dash: flags, and then maybe an option.
+unfoldable pub letters : table-Table → (slot at : ℕ) → (before : List scan-Given) → List ℕ → scan-Step
+letters table slot at before [] = On before Open slot
+letters table slot at before (letter ∷ later) =
+    elim (short_meaning table letter) [
+      | Asks problem ↦ Fail problem
+      | Nobody ↦ Fail (UnknownLetter at letter)
+      | Names option ↦
+          cond (is_flag table.options.now option)
+            (letters table slot at (before ++ [ given option at [] ]) later)
+            (attached before option slot at later)
+    ]
+
+-- A positional argument. The last one may take any number.
+abbrev pub word : table-Table → scan-Mode → (slot at : ℕ) → List ℕ → scan-Step
+word table mode slot at text =
+    elim (find_slot table.options.now slot 0) [
+      | None ↦ Fail (Unexpected at)
+      | Some option ↦ On [ given option at text ] mode (cond (is_many table.options.now option) slot (slot + 1))
+    ]
+
+-- With subcommands there are no positional arguments.
+abbrev pub bare : table-Table → (slot at : ℕ) → List ℕ → scan-Step
+bare table slot at text =
+    cond (eqb (length table.commands.now) 0) (word table Open slot at text)
+      (elim (find_command table.commands.now text 0) [
+        | Some command ↦ Enter command
+        | None ↦ Fail (UnknownCommand at)
+      ])
+
+abbrev pub open_step : table-Table → (slot at : ℕ) → List ℕ → scan-Step
+open_step table slot at (a ∷ b ∷ later) =
+    cond (eqb a b'-')
+      (cond (eqb b b'-')
+        (elim later [ [] ↦ On [] Words slot | c ∷ others ↦ long table slot at (c ∷ others) ])
+        (letters table slot at [] (b ∷ later)))
+      (bare table slot at (a ∷ b ∷ later))
+open_step table slot at text = bare table slot at text
+
+-- What the argument `text`, the `at`th, leads to.
+abbrev pub step : table-Table → scan-Mode → (slot at : ℕ) → List ℕ → scan-Step
+step table Words slot at text = word table Words slot at text
+step table (Wants option asked) slot at text =
+    cond (dashed text) (Fail (MissingValue asked option)) (On [ given option at text ] Open slot)
+step table Open slot at text = open_step table slot at text
+
+-- ---- All of them
+
+abbrev pub finish : scan-Mode → List scan-Given → Result scan-Line table-Problem
+finish (Wants option asked) _ = Err (MissingValue asked option)
+finish _ before = Ok (record { given = before; command = None })
+
+-- `before` is what earlier arguments gave, and the first of these arguments is the `at`th.
+unfoldable pub scan : table-Table → scan-Mode → (slot at : ℕ) → (before : List scan-Given) → List (List ℕ)
+    → Result scan-Line table-Problem
+scan table mode slot at before [] = finish mode before
+scan table mode slot at before (text ∷ later) =
+    elim (step table mode slot at text) [
+      | Fail problem ↦ Err problem
+      | Enter command ↦ Ok (record { given = before; command = Some (command, at) })
+      | On more next after ↦ scan table next after (at + 1) (before ++ more) later
+    ]

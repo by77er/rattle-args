@@ -1,0 +1,79 @@
+//! What a program takes, as plain data. The derives write it, and everything else only reads it.
+
+/// How many values an option takes.
+#[derive(Clone, Copy)]
+pub enum Takes {
+    /// A flag, which is there or isn't.
+    Nothing,
+    /// Exactly one, unless there is a default.
+    One,
+    /// One or none.
+    Maybe,
+    /// Any number, by giving the option again.
+    Many,
+}
+
+/// An option, or a positional argument.
+#[derive(Clone, Copy)]
+pub struct Opt {
+    /// Without its `--`. Empty if it has none. For a positional argument, this is only what messages call it.
+    pub long: &'static [u8],
+    /// Without its `-`, or 0 if it has none.
+    pub short: u8,
+    pub positional: bool,
+    pub takes: Takes,
+    /// What stands for a value that isn't given.
+    pub default: Option<&'static str>,
+    /// What help calls its value. Empty to go by its name.
+    pub value_name: &'static str,
+    pub help: &'static str,
+}
+
+/// A subcommand.
+#[derive(Clone, Copy)]
+pub struct Named {
+    pub name: &'static [u8],
+    pub about: &'static str,
+}
+
+/// A program, or one of its subcommands.
+#[derive(Clone, Copy)]
+pub struct Table {
+    pub options: &'static [Opt],
+    pub commands: &'static [Named],
+    /// What `--version` prints. Empty to have no such option.
+    pub version: &'static str,
+    pub about: &'static str,
+}
+
+/// Why there are no options to give back.
+#[derive(Clone, Copy)]
+pub enum Problem {
+    /// `--help` or `-h` was reached. What follows it isn't read.
+    Help,
+    /// `--version` or `-V` was reached. What follows it isn't read.
+    Version,
+    /// No option has this name.
+    UnknownOption { at: usize },
+    /// No option has this letter.
+    UnknownLetter { at: usize, letter: u8 },
+    /// A flag was given a value, as in `--flag=value`.
+    UnwantedValue { at: usize, option: usize },
+    /// An option came last, or before something else that starts with a dash.
+    MissingValue { at: usize, option: usize },
+    /// There is no room for this positional argument.
+    Unexpected { at: usize },
+    /// No subcommand has this name.
+    UnknownCommand { at: usize },
+    /// An option that can be given once was given again here.
+    Repeated { at: usize, option: usize },
+    /// The value here can't be read.
+    BadValue { at: usize, option: usize },
+    /// It has to be given, and wasn't.
+    Missing { option: usize },
+    MissingCommand,
+    /// The option's default can't be read. The program is wrong, and not its arguments.
+    BadDefault { option: usize },
+    /// Two options can't be told apart, or the like. The program is wrong, and not its arguments.
+    BadTable,
+}

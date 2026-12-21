@@ -1,0 +1,138 @@
+-- One option in the standard form is read as that option.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Bytes use dashed, equals_sign, is_empty
+from Rattle.args.specs.Grammar use attached, bare, find_command, given, is_flag, letters, long, long_meaning, open_step, short_meaning,
+    takes_nothing
+from Rattle.args.specs.Lemmas.OfShapes use both_are
+from Rattle.args.specs.Tables use both, either, good_named, names
+from Rattle.args.specs.Writing use spelled
+from Rattle.args.types use
+    Asks, Enter, Many, Maybe, Names, Nobody, Nothing, On, One, Open, scan-Meaning, table-Opt, table-Table, table-Takes
+from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, lengths, take
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], append-nil, ◌++◌, ◌∷◌
+from std.Path use refl, subst, sym, ◌∙◌
+
+pub names_it : (meaning : scan-Meaning) (option : ℕ) → names meaning option ≡ true → meaning ≡ Names option
+names_it (Names other) option is = grind (is)
+names_it (Asks _) option is = grind only (is)
+names_it Nobody option is = grind only (is)
+
+pub sign_after : (name rest : List ℕ) → equals_sign name ≡ length name → equals_sign (name ++ b'=' ∷ rest) ≡ length name
+unfolding equals_sign
+sign_after [] rest _ = refl
+sign_after (a ∷ name) rest is = grind (sign_after name rest, is)
+
+pub take_name : {A : Type 0} (name rest : List A) → take (length name) (name ++ rest) ≡ name
+take_name [] rest = refl
+take_name (a ∷ name) rest = grind only (take_name name rest)
+
+pub drop_name : {A : Type 0} (name rest : List A) → drop (length name) (name ++ rest) ≡ rest
+drop_name [] rest = refl
+drop_name (a ∷ name) rest = drop_name name rest
+
+pub drop_past : {A : Type 0} (name : List A) (sign : A) (rest : List A) → drop (length name + 1) (name ++ sign ∷ rest) ≡ rest
+drop_past [] sign rest = refl
+drop_past (a ∷ name) sign rest = grind only (drop_past name sign rest)
+
+pub length_past : {A : Type 0} (name : List A) (sign : A) (rest : List A) → length name < length (name ++ sign ∷ rest)
+length_past name sign rest = grind (lengths)
+
+abbrev pub is_nothing : table-Takes → Bool
+is_nothing Nothing = true
+is_nothing _ = false
+
+abbrev pub ending : table-Takes → List ℕ → List ℕ
+ending takes value = elim takes [ Nothing ↦ [] | _ ↦ b'=' ∷ value ]
+
+by_letter : (empty none long dash sign short : Bool)
+    → both (either (not empty) (not none)) (both (either empty long) (either none (both (not dash) (both (not sign) short)))) ≡ true
+    → empty ≡ true → (dash ≡ false) × (short ≡ true)
+by_letter true false _ false false short is _ = (refl, is)
+by_letter true false _ true _ _ is _ = grind only (is)
+by_letter true false _ false true _ is _ = grind only (is)
+by_letter true true _ _ _ _ is _ = grind only (is)
+by_letter false _ _ _ _ _ _ is = grind only (is)
+
+by_name : (empty none long dash sign short : Bool)
+    → both (either (not empty) (not none)) (both (either empty long) (either none (both (not dash) (both (not sign) short)))) ≡ true
+    → empty ≡ false → long ≡ true
+by_name false _ true _ _ _ _ _ = refl
+by_name false _ false _ _ _ is _ = grind only (is)
+by_name true _ _ _ _ _ _ is = grind only (is)
+
+takes_flag : (takes : table-Takes) → elim takes [ Nothing ↦ true | _ ↦ false ] ≡ is_nothing takes
+takes_flag Nothing = refl
+takes_flag One = refl
+takes_flag Maybe = refl
+takes_flag Many = refl
+
+flag_of : (found : Option table-Opt) (one : table-Opt) → found ≡ Some one → takes_nothing found ≡ is_nothing one.takes
+flag_of (Some other) one is = grind only (is, takes_flag one.takes)
+flag_of None one is = grind only (is)
+
+mod _ (table : table-Table) (slot at option : ℕ) where
+  short_flag : (short : ℕ) → short_meaning table short ≡ Names option → is_flag table.options.now option ≡ true
+      → letters table slot at [] (short ∷ []) ≡ On [ given option at [] ] Open slot
+  unfolding letters
+  short_flag short names flag = grind (names, flag)
+
+  short_value : (short : ℕ) (value : List ℕ) → short_meaning table short ≡ Names option → is_flag table.options.now option ≡ false
+      → letters table slot at [] (short ∷ b'=' ∷ value) ≡ On [ given option at value ] Open slot
+  unfolding letters
+  short_value short value names flag = grind (names, flag)
+
+  long_flag : (name : List ℕ) → equals_sign name ≡ length name → long_meaning table name ≡ Names option
+      → is_flag table.options.now option ≡ true → long table slot at (name ++ []) ≡ On [ given option at [] ] Open slot
+  long_flag name ends names flag = grind (append-nil name, take_name name [], ends, names, flag)
+
+  long_value : (name value : List ℕ) → equals_sign name ≡ length name → long_meaning table name ≡ Names option
+      → is_flag table.options.now option ≡ false → long table slot at (name ++ b'=' ∷ value) ≡ On [ given option at value ] Open slot
+  long_value name value ends names flag =
+      grind (take_name name (b'=' ∷ value), drop_past name b'=' value, length_past name b'=' value, sign_after name value ends, names, flag)
+
+  short_step : (short : ℕ) (takes : table-Takes) (value : List ℕ) → (takes ≡ Nothing → value ≡ [])
+      → eqb short b'-' ≡ false → short_meaning table short ≡ Names option → is_flag table.options.now option ≡ is_nothing takes
+      → open_step table slot at (b'-' ∷ short ∷ ending takes value) ≡ On [ given option at value ] Open slot
+  short_step short Nothing value none dash names flag = grind only (short_flag short names flag, none refl, dash)
+  short_step short One value none dash names flag = grind only (short_value short value names flag, dash)
+  short_step short Maybe value none dash names flag = grind only (short_value short value names flag, dash)
+  short_step short Many value none dash names flag = grind only (short_value short value names flag, dash)
+
+  long_step : (first : ℕ) (name : List ℕ) (takes : table-Takes) (value : List ℕ) → (takes ≡ Nothing → value ≡ [])
+      → equals_sign (first ∷ name) ≡ length (first ∷ name) → long_meaning table (first ∷ name) ≡ Names option
+      → is_flag table.options.now option ≡ is_nothing takes
+      → open_step table slot at (b'-' ∷ b'-' ∷ first ∷ name ++ ending takes value) ≡ On [ given option at value ] Open slot
+  long_step first name Nothing value none ends names flag = grind only (long_flag (first ∷ name) ends names flag, none refl)
+  long_step first name One value none ends names flag = long_value (first ∷ name) value ends names flag
+  long_step first name Maybe value none ends names flag = long_value (first ∷ name) value ends names flag
+  long_step first name Many value none ends names flag = long_value (first ∷ name) value ends names flag
+
+  spell_step : (name : List ℕ) (short : ℕ) (takes : table-Takes) (value : List ℕ) → (takes ≡ Nothing → value ≡ [])
+      → (is_empty name ≡ true → (eqb short b'-' ≡ false) × (short_meaning table short ≡ Names option))
+      → (is_empty name ≡ false → (equals_sign name ≡ length name) × (long_meaning table name ≡ Names option))
+      → is_flag table.options.now option ≡ is_nothing takes
+      → open_step table slot at (b'-' ∷ (cond (is_empty name) [ short ] (b'-' ∷ name) ++ ending takes value))
+        ≡ On [ given option at value ] Open slot
+  spell_step [] short takes value none by_letter _ flag =
+      short_step short takes value none (by_letter refl).0 (by_letter refl).1 flag
+  spell_step (first ∷ name) short takes value none _ by_name flag =
+      long_step first name takes value none (by_name refl).0 (by_name refl).1 flag
+
+  -- Whatever has a good name is read back, where `one` is the option at that place in the table.
+  pub option_step : (one : table-Opt) (value : List ℕ) → (one.takes ≡ Nothing → value ≡ [])
+      → get_elem? table.options.now option ≡ Some one → good_named table option one ≡ true
+      → open_step table slot at (spelled one value) ≡ On [ given option at value ] Open slot
+  option_step one value none is good =
+      spell_step one.long.now one.short one.takes value none
+        (λ empty. let (dash, named) = by_letter (is_empty one.long.now) (eqb one.short 0) _ (eqb one.short b'-')
+              (eqb one.short b'=') (names (short_meaning table one.short) option) good empty in
+          (dash, names_it (short_meaning table one.short) option named))
+        (λ some. let (sign, named) = both_are (eqb (equals_sign one.long.now) (length one.long.now))
+              (names (long_meaning table one.long.now) option)
+              (by_name (is_empty one.long.now) (eqb one.short 0) _ (eqb one.short b'-') (eqb one.short b'=')
+                (names (short_meaning table one.short) option) good some) in
+          (grind (sign), names_it (long_meaning table one.long.now) option named))
+        (flag_of (get_elem? table.options.now option) one is)

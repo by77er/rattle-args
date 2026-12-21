@@ -1,0 +1,100 @@
+//! Writes options as arguments, in one standard form.
+
+ghost { use Rattle.args.specs.Writing as writing };
+
+use std::ffi::OsString;
+use std::vec::Vec;
+
+use crate::table::{Named, Opt, Table, Takes};
+
+/// The values that each option is written with, in the table's order.
+#[derive(Drop)]
+pub struct Parts {
+    pub values: Vec<Vec<Vec<u8>>>,
+    /// The subcommand's name and its own arguments, if there is one.
+    pub command: Vec<OsString>,
+}
+
+/// An option with one value, as one argument.
+fn spelled(option: &Opt, value: &[u8]) -> Vec<u8>
+    ensures { result ≡ writing.spelled option.now value.now }
+{
+    let mut text = Vec::new();
+    text.push(b'-');
+    if option.long.len() > 0 {
+        text.push(b'-');
+        text.extend_from_slice(option.long);
+    } else {
+        text.push(option.short);
+    }
+    match option.takes {
+        Takes::Nothing => {}
+        _ => {
+            text.push(b'=');
+            text.extend_from_slice(value);
+        }
+    }
+    text
+}
+
+fn put_options(options: &[Opt], values: &[Vec<Vec<u8>>], out: &mut Vec<OsString>)
+    ensures { out.new ≡ out.old ++ writing.options_written options.now values.now }
+{
+    let mut left = options;
+    let mut rest = values;
+    while left.len() > 0 && rest.len() > 0 {
+        if !left[0].positional {
+            let mut own = rest[0].as_slice();
+            while own.len() > 0 {
+                out.push(OsString::from_vec(spelled(&left[0], &own[0])));
+                own = &own[1..];
+            }
+        }
+        left = &left[1..];
+        rest = &rest[1..];
+    }
+}
+
+fn put_words(options: &[Opt], values: &[Vec<Vec<u8>>], out: &mut Vec<OsString>)
+    ensures { out.new ≡ out.old ++ writing.words options.now values.now }
+{
+    let mut left = options;
+    let mut rest = values;
+    while left.len() > 0 && rest.len() > 0 {
+        if left[0].positional {
+            let mut own = rest[0].as_slice();
+            while own.len() > 0 {
+                out.push(OsString::from_vec(own[0].as_slice().to_vec()));
+                own = &own[1..];
+            }
+        }
+        left = &left[1..];
+        rest = &rest[1..];
+    }
+}
+
+pub fn command_name(commands: &[Named], command: usize) -> &'static [u8]
+    ensures { result.now ≡ writing.command_name commands.now command }
+{
+    if command < commands.len() { commands[command].name } else { b"" }
+}
+
+/// Options first, as `--name=value`, and then a subcommand with its arguments, or `--` and the positional arguments.
+pub fn write(table: &Table, parts: Parts) -> Vec<OsString>
+    ensures { result ≡ writing.written table.now parts }
+{
+    let Parts { values, mut command } = parts;
+    let mut out = Vec::new();
+    put_options(table.options, &values, &mut out);
+    let mut words = Vec::new();
+    put_words(table.options, &values, &mut words);
+    if words.len() > 0 {
+        let mut mark = Vec::new();
+        mark.push(b'-');
+        mark.push(b'-');
+        out.push(OsString::from_vec(mark));
+        out.append(&mut words);
+    }
+    out.append(&mut command);
+    out
+}

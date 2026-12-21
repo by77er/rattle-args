@@ -1,0 +1,103 @@
+//! Whether a table makes sense. The derives refuse most of these mistakes when the program compiles. This refuses all of
+//! them before any argument is read.
+
+ghost { use Rattle.args.specs.Tables as tables };
+
+use crate::bytes;
+use crate::scan::{find_command, long_meaning, short_meaning, Meaning};
+use crate::table::{Named, Opt, Table, Takes};
+
+fn names(meaning: Meaning, expected: usize) -> bool
+    ensures { result ≡ tables.names meaning expected }
+{
+    match meaning {
+        Meaning::Names { option } => option == expected,
+        _ => false,
+    }
+}
+
+/// Whether its names can be written, and lead back to it.
+fn named(table: &Table, at: usize, option: &Opt) -> bool
+    ensures { result ≡ tables.good_named table.now at option.now }
+{
+    let long = option.long;
+    let short = option.short;
+    (long.len() > 0 || short != 0)
+        && (long.len() == 0 || (bytes::equals_sign(long) == long.len() && names(long_meaning(table, long), at)))
+        && (short == 0 || (short != b'-' && short != b'=' && names(short_meaning(table, short), at)))
+}
+
+/// Whether no positional argument is among these, or none that has to be given.
+fn none_later(options: &[Opt], from: usize, only_needed: bool) -> bool
+    requires { from ≤ length options.now }
+    ensures { result ≡ tables.none_later only_needed (drop from options.now) }
+{
+    let mut at = from;
+    while at < options.len() {
+        let option = options[at];
+        if option.positional && !(only_needed && option.default.is_some()) {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// Whether it is clear which positional argument each word is.
+fn placed(options: &[Opt], at: usize) -> bool
+    requires { at < length options.now }
+    ensures { result ≡ tables.good_place options.now at }
+{
+    match options[at].takes {
+        Takes::Nothing => false,
+        Takes::One => options[at].default.is_none() || none_later(options, at + 1, true),
+        _ => none_later(options, at + 1, false),
+    }
+}
+
+fn good_options(table: &Table) -> bool
+    ensures { result ≡ tables.good_options table.now 0 table.options.now }
+{
+    let mut at = 0;
+    while at < table.options.len() {
+        let option = &table.options[at];
+        if option.positional {
+            if table.commands.len() > 0 || !placed(table.options, at) {
+                return false;
+            }
+        } else if !named(table, at, option) {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+fn good_commands(commands: &[Named]) -> bool
+    ensures { result ≡ tables.good_commands commands.now 0 commands.now }
+{
+    let mut at = 0;
+    while at < commands.len() {
+        let name = commands[at].name;
+        if bytes::dashed(name) {
+            return false;
+        }
+        match find_command(commands, name) {
+            Some(found) => {
+                if found != at {
+                    return false;
+                }
+            }
+            None => return false,
+        }
+        at += 1;
+    }
+    true
+}
+
+/// Whether no two names are the same, all can be written, and it is clear which positional argument each word is.
+pub fn is_good(table: &Table) -> bool
+    ensures { result ≡ tables.is_good table.now }
+{
+    good_options(table) && good_commands(table.commands)
+}

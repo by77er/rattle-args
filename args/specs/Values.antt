@@ -1,0 +1,28 @@
+-- What the values of the library's own impls are read from and written as.
+from Rattle.core.specs.Numbers.Decimal use ReadsAs, ReadsAsInteger, of_integer, of_natural
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌≡◌, ◌≤◌
+from RattleIntegers.Integer use negsuc, pos, ℤ, ◌≤ℤ◌
+from std.List use List
+from std.Logic use ◌↔◌
+
+abbrev pub ReadsText : List ℕ → Option (List ℕ) → Type 0
+ReadsText text (Some value) = IsUtf8 text × (value ≡ text)
+ReadsText text None = ¬ (IsUtf8 text)
+
+abbrev pub ShowsText : List ℕ → List ℕ → Type 0
+ShowsText value text = (text ≡ value) × IsUtf8 text
+
+-- A number of up to `most`, in digits, maybe after a `+`.
+abbrev pub ReadsNatural : (most : ℕ) → List ℕ → Option ℕ → Type 0
+ReadsNatural most text result = (n : ℕ) → result ≡ Some n ↔ (IsUtf8 text × ReadsAs text n × n ≤ most)
+
+abbrev pub ShowsNatural : (most : ℕ) → ℕ → List ℕ → Type 0
+ShowsNatural most value text = (text ≡ of_natural value) × (value ≤ most)
+
+-- A number from -(most + 1) to `most`.
+abbrev pub ReadsInteger : (most : ℕ) → List ℕ → Option ℤ → Type 0
+ReadsInteger most text result = (n : ℤ) → result ≡ Some n ↔ (IsUtf8 text × ReadsAsInteger most text n)
+
+abbrev pub ShowsInteger : (most : ℕ) → ℤ → List ℕ → Type 0
+ShowsInteger most value text = (text ≡ of_integer value) × (negsuc most ≤ℤ value) × (value ≤ℤ pos most)

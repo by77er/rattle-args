@@ -1,0 +1,34 @@
+-- The functions on bytes, by places in a list, as the code goes.
+from Prim.Native.Nat use suc
+from Rattle.args.specs.Bytes use equals_sign, same
+from RattleGenerated.Prelude use ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.Bool use eqb
+from native.List use drop, get_or, length, lengths
+from std.Bool use cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Path use refl
+
+pub same-at : (one other : List ℕ) → 0 < length one → 0 < length other
+    → same one other ≡ cond (eqb (get_or one 0 0) (get_or other 0 0)) (same (drop 1 one) (drop 1 other)) false
+unfolding same
+same-at (a ∷ one) (b ∷ other) _ _ = refl
+same-at [] _ some _ = absurd (omega (some))
+same-at (_ ∷ _) [] _ some = absurd (omega (some))
+
+pub same-lengths : (one other : List ℕ) → same one other ≡ true → length one ≡ length other
+unfolding same
+same-lengths [] [] _ = refl
+same-lengths (a ∷ one) (b ∷ other) is = grind (same-lengths one other, is)
+same-lengths [] (_ ∷ _) is = grind (is)
+same-lengths (_ ∷ _) [] is = grind (is)
+
+pub equals_sign-within : (text : List ℕ) → equals_sign text ≤ length text
+unfolding equals_sign
+equals_sign-within [] = omega
+equals_sign-within (a ∷ later) = grind (equals_sign-within later)
+
+pub equals_sign-at : (text : List ℕ) → 0 < length text
+    → equals_sign text ≡ cond (eqb (get_or text 0 0) 61) 0 (suc (equals_sign (drop 1 text)))
+unfolding equals_sign
+equals_sign-at (a ∷ later) _ = refl
+equals_sign-at [] some = absurd (omega (some))

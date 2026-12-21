@@ -1,0 +1,75 @@
+-- Which tables make sense.
+from Rattle.args.specs.Bytes use dashed, equals_sign, is_empty
+from Rattle.args.specs.Grammar use find_command, long_meaning, short_meaning
+from Rattle.args.types use Names, Nothing, One, scan-Meaning, table-Named, table-Opt, table-Table
+from RattleGenerated.Prelude use None, Option, Some, ℕ, ◌+◌
+from native.Bool use eqb
+from native.List use drop, get_elem?, length
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], ◌∷◌
+
+abbrev pub both : Bool → Bool → Bool
+both a b = cond a b false
+
+abbrev pub either : Bool → Bool → Bool
+either a b = cond a true b
+
+abbrev pub names : scan-Meaning → ℕ → Bool
+names (Names option) expected = eqb option expected
+names _ _ = false
+
+-- An option has a name, and each of its names can be written and leads back to it. So no two options share one, and none
+-- has the name of `--help` or `--version`.
+abbrev pub good_named : table-Table → (at : ℕ) → table-Opt → Bool
+good_named table at option =
+    both (either (not (is_empty option.long.now)) (not (eqb option.short 0)))
+      (both
+        (either (is_empty option.long.now)
+          (both (eqb (equals_sign option.long.now) (length option.long.now)) (names (long_meaning table option.long.now) at)))
+        (either (eqb option.short 0)
+          (both (not (eqb option.short b'-'))
+            (both (not (eqb option.short b'=')) (names (short_meaning table option.short) at)))))
+
+abbrev pub is_some : {A : Type 0} → Option A → Bool
+is_some (Some _) = true
+is_some None = false
+
+unfoldable pub none_later : (only_needed : Bool) → List table-Opt → Bool
+none_later only_needed [] = true
+none_later only_needed (option ∷ later) =
+    cond (both option.positional (not (both only_needed (is_some option.default)))) false (none_later only_needed later)
+
+-- Only the last positional argument may be left out or repeated, but any number at the end may have defaults.
+abbrev pub good_position : Option table-Opt → List table-Opt → Bool
+good_position (Some option) later =
+    elim option.takes [
+      | Nothing ↦ false
+      | One ↦ either (not (is_some option.default)) (none_later true later)
+      | _ ↦ none_later false later
+    ]
+good_position None _ = false
+
+abbrev pub good_place : List table-Opt → ℕ → Bool
+good_place options at = good_position (get_elem? options at) (drop (at + 1) options)
+
+-- These options are the table's, from the one at `at` on.
+unfoldable pub good_options : table-Table → (at : ℕ) → List table-Opt → Bool
+good_options table at [] = true
+good_options table at (option ∷ later) =
+    cond (cond option.positional (both (eqb (length table.commands.now) 0) (good_position (Some option) later))
+        (good_named table at option))
+      (good_options table (at + 1) later) false
+
+abbrev pub leads : Option ℕ → ℕ → Bool
+leads (Some found) at = eqb found at
+leads None _ = false
+
+-- No two subcommands share a name, and none looks like an option.
+unfoldable pub good_commands : (all : List table-Named) → (at : ℕ) → List table-Named → Bool
+good_commands all at [] = true
+good_commands all at (command ∷ later) =
+    cond (both (not (dashed command.name.now)) (leads (find_command all command.name.now 0) at))
+      (good_commands all (at + 1) later) false
+
+abbrev pub is_good : table-Table → Bool
+is_good table = both (good_options table 0 table.options.now) (good_commands table.commands.now 0 table.commands.now)

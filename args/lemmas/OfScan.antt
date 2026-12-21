@@ -1,0 +1,422 @@
+-- The standard form of a command line is read back as it was written.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Bytes use dashed
+from Rattle.args.specs.Fields use Fits, values_of
+from Rattle.args.specs.Grammar use
+    bare, finish, find_command, find_slot, given, is_many, open_step, scan, step, takes_many, word
+from Rattle.args.specs.Lemmas.OfNames use drop_past, option_step
+from Rattle.args.specs.Lemmas.OfShapes use both_are, chosen, drop_all, drop_next
+from Rattle.args.specs.Shapes use AllFit, CommandIs, Given, IsCommand, pick
+from Rattle.args.specs.Tables use
+    both, good_commands, good_named, good_options, good_position, is_good, is_some, leads, none_later
+from Rattle.args.specs.Writing use after_mark, command_name, options_written, spelled, words, written
+from Rattle.args.types use
+    Enter, Many, Maybe, Nothing, On, One, Open, Words, scan-Given, scan-Line, scan-Mode, shape-Level, table-Named, table-Opt, table-Problem,
+    table-Table, table-Takes, write-Parts
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, lengths, take
+from std.Bool use Bool, cond, false, not, true
+from std.List use List, [], append-nil, append_assoc, map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+either_way : {Goal : Type 0} (test : Bool) → (test ≡ true → Goal) → (test ≡ false → Goal) → Goal
+either_way true if_true _ = if_true refl
+either_way false _ if_false = if_false refl
+
+-- ---- What the arguments give
+
+unfoldable pub givens : (option at : ℕ) → List (List ℕ) → List scan-Given
+givens option at [] = []
+givens option at (value ∷ later) = given option at value ∷ givens option (at + 1) later
+
+-- What the options of a table give, from the one at `option` on, where the first argument is the `at`th.
+unfoldable pub from_options : (option at : ℕ) → List table-Opt → List (List (List ℕ)) → List scan-Given
+from_options option at (one ∷ later) (values ∷ rest) =
+    cond one.positional (from_options (option + 1) at later rest)
+      (givens option at values ++ from_options (option + 1) (at + length values) later rest)
+from_options option at [] _ = []
+from_options option at (_ ∷ _) [] = []
+
+unfoldable pub from_words : (option at : ℕ) → List table-Opt → List (List (List ℕ)) → List scan-Given
+from_words option at (one ∷ later) (values ∷ rest) =
+    cond one.positional (givens option at values ++ from_words (option + 1) (at + length values) later rest)
+      (from_words (option + 1) at later rest)
+from_words option at [] _ = []
+from_words option at (_ ∷ _) [] = []
+
+values_of_givens : (option at : ℕ) (values : List (List ℕ)) → values_of (givens option at values) ≡ values
+unfolding givens
+values_of_givens option at [] = refl
+values_of_givens option at (value ∷ later) = grind only (values_of_givens option (at + 1) later)
+
+pick_both : (option : ℕ) (one other : List scan-Given) → pick option (one ++ other) ≡ pick option one ++ pick option other
+unfolding pick
+pick_both option [] other = refl
+pick_both option (it ∷ one) other = grind (pick_both option one other)
+
+pick_nothing : (wanted : ℕ) → pick wanted [] ≡ []
+unfolding pick
+pick_nothing wanted = refl
+
+pick_own : (option at : ℕ) (values : List (List ℕ)) → pick option (givens option at values) ≡ givens option at values
+unfolding pick givens
+pick_own option at [] = refl
+pick_own option at (value ∷ later) = grind (pick_own option (at + 1) later)
+
+pick_none : (wanted option at : ℕ) (values : List (List ℕ)) → wanted < option → pick wanted (givens option at values) ≡ []
+unfolding pick givens
+pick_none wanted option at [] _ = refl
+pick_none wanted option at (value ∷ later) small = grind (pick_none wanted option (at + 1) later small, small)
+
+pick_after : (wanted option at : ℕ) (values : List (List ℕ)) → option < wanted → pick wanted (givens option at values) ≡ []
+unfolding pick givens
+pick_after wanted option at [] _ = refl
+pick_after wanted option at (value ∷ later) past = grind (pick_after wanted option (at + 1) later past, past)
+
+pick_options : (wanted option at : ℕ) (options : List table-Opt) (values : List (List (List ℕ))) → wanted < option
+    → pick wanted (from_options option at options values) ≡ []
+unfolding from_options pick
+pick_options wanted option at (one ∷ later) (values ∷ rest) small =
+    grind (pick_both wanted (givens option at values) (from_options (option + 1) (at + length values) later rest)
+      , pick_none wanted option at values small, pick_options wanted (option + 1) at later rest (omega (small))
+      , pick_options wanted (option + 1) (at + length values) later rest (omega (small)))
+pick_options wanted option at [] _ small = refl
+pick_options wanted option at (_ ∷ _) [] small = refl
+
+pick_words : (wanted option at : ℕ) (options : List table-Opt) (values : List (List (List ℕ))) → wanted < option
+    → pick wanted (from_words option at options values) ≡ []
+unfolding from_words pick
+pick_words wanted option at (one ∷ later) (values ∷ rest) small =
+    grind (pick_both wanted (givens option at values) (from_words (option + 1) (at + length values) later rest)
+      , pick_none wanted option at values small, pick_words wanted (option + 1) at later rest (omega (small))
+      , pick_words wanted (option + 1) (at + length values) later rest (omega (small)))
+pick_words wanted option at [] _ small = refl
+pick_words wanted option at (_ ∷ _) [] small = refl
+
+own_word : (option at slot_at : ℕ) (one : table-Opt) (later : List table-Opt) (values : List (List ℕ))
+    (rest : List (List (List ℕ))) → one.positional ≡ true
+    → pick option (from_options option at (one ∷ later) (values ∷ rest)) ++ pick option (from_words option slot_at (one ∷ later) (values ∷ rest))
+      ≡ givens option slot_at values
+unfolding from_options from_words
+own_word option at slot_at one later values rest is =
+    grind (is, pick_options option (option + 1) at later rest (omega)
+      , pick_both option (givens option slot_at values) (from_words (option + 1) (slot_at + length values) later rest)
+      , pick_words option (option + 1) (slot_at + length values) later rest (omega), pick_own option slot_at values
+      , append-nil (givens option slot_at values))
+
+own_option : (option at slot_at : ℕ) (one : table-Opt) (later : List table-Opt) (values : List (List ℕ))
+    (rest : List (List (List ℕ))) → one.positional ≡ false
+    → pick option (from_options option at (one ∷ later) (values ∷ rest)) ++ pick option (from_words option slot_at (one ∷ later) (values ∷ rest))
+      ≡ givens option at values
+unfolding from_options from_words
+own_option option at slot_at one later values rest is =
+    grind (is, pick_words option (option + 1) slot_at later rest (omega)
+      , pick_both option (givens option at values) (from_options (option + 1) (at + length values) later rest)
+      , pick_options option (option + 1) (at + length values) later rest (omega), pick_own option at values
+      , append-nil (givens option at values))
+
+next_word : (wanted option at slot_at : ℕ) (one : table-Opt) (later : List table-Opt) (values : List (List ℕ))
+    (rest : List (List (List ℕ))) → one.positional ≡ true → option < wanted
+    → pick wanted (from_options option at (one ∷ later) (values ∷ rest)) ++ pick wanted (from_words option slot_at (one ∷ later) (values ∷ rest))
+      ≡ pick wanted (from_options (option + 1) at later rest) ++ pick wanted (from_words (option + 1) (slot_at + length values) later rest)
+unfolding from_options from_words
+next_word wanted option at slot_at one later values rest is past =
+    grind (is, pick_both wanted (givens option slot_at values) (from_words (option + 1) (slot_at + length values) later rest)
+      , pick_after wanted option slot_at values past)
+
+next_option : (wanted option at slot_at : ℕ) (one : table-Opt) (later : List table-Opt) (values : List (List ℕ))
+    (rest : List (List (List ℕ))) → one.positional ≡ false → option < wanted
+    → pick wanted (from_options option at (one ∷ later) (values ∷ rest)) ++ pick wanted (from_words option slot_at (one ∷ later) (values ∷ rest))
+      ≡ pick wanted (from_options (option + 1) (at + length values) later rest) ++ pick wanted (from_words (option + 1) slot_at later rest)
+unfolding from_options from_words
+next_option wanted option at slot_at one later values rest is past =
+    grind (is, pick_both wanted (givens option at values) (from_options (option + 1) (at + length values) later rest)
+      , pick_after wanted option at values past)
+
+-- Each option has what it was written with.
+pub given_all : (option at slot_at : ℕ) (options : List table-Opt) (values : List (List (List ℕ))) → AllFit options values
+    → (all : List scan-Given)
+    → ((wanted : ℕ) → option ≤ wanted
+        → pick wanted all ≡ pick wanted (from_options option at options values) ++ pick wanted (from_words option slot_at options values))
+    → Given option all values
+unfolding Given AllFit from_options from_words
+given_all option at slot_at [] [] _ all same = tt
+given_all option at slot_at (one ∷ later) (values ∷ rest) (_, fit) all same =
+    either_way one.positional
+      (λ is. ( ap values_of (same option (omega) ∙ own_word option at slot_at one later values rest is)
+                 ∙ values_of_givens option slot_at values
+             , given_all (option + 1) at (slot_at + length values) later rest fit all (λ wanted past.
+                 same wanted (omega (past)) ∙ next_word wanted option at slot_at one later values rest is (omega (past))) ))
+      (λ is. ( ap values_of (same option (omega) ∙ own_option option at slot_at one later values rest is)
+                 ∙ values_of_givens option at values
+             , given_all (option + 1) (at + length values) slot_at later rest fit all (λ wanted past.
+                 same wanted (omega (past)) ∙ next_option wanted option at slot_at one later values rest is (omega (past))) ))
+given_all option at slot_at [] (_ ∷ _) fit all same = absurd fit
+given_all option at slot_at (_ ∷ _) [] fit all same = absurd fit
+
+-- ---- Reading them
+
+take_step : (table : table-Table) (mode : scan-Mode) (slot at : ℕ) (before more : List scan-Given) (text : List ℕ)
+    (later : List (List ℕ)) (next : scan-Mode) (after : ℕ) → step table mode slot at text ≡ On more next after
+    → scan table mode slot at before (text ∷ later) ≡ scan table next after (at + 1) (before ++ more) later
+unfolding scan
+take_step table mode slot at before more text later next after is = grind only (is)
+
+unfoldable AllEmpty : List (List ℕ) → Type 0
+AllEmpty [] = ⊤
+AllEmpty (value ∷ later) = (value ≡ []) × AllEmpty later
+
+fits_empty : (takes : table-Takes) (values : List (List ℕ)) → Fits takes values → takes ≡ Nothing → AllEmpty values
+unfolding AllEmpty
+fits_empty Nothing values (inl none) _ = subst AllEmpty (sym none) tt
+fits_empty Nothing values (inr one) _ = subst AllEmpty (sym one) (refl, tt)
+fits_empty One values _ is = grind only (is)
+fits_empty Maybe values _ is = grind only (is)
+fits_empty Many values _ is = grind only (is)
+
+scan_values : (table : table-Table) (option at : ℕ) (one : table-Opt) (values : List (List ℕ)) (before : List scan-Given)
+    (tail : List (List ℕ)) → (one.takes ≡ Nothing → AllEmpty values) → get_elem? table.options.now option ≡ Some one
+    → good_named table option one ≡ true
+    → scan table Open 0 at before (map (spelled one) values ++ tail)
+      ≡ scan table Open 0 (at + length values) (before ++ givens option at values) tail
+unfolding AllEmpty givens
+scan_values table option at one [] before tail _ is good = grind (append-nil before)
+scan_values table option at one (value ∷ later) before tail empty is good =
+    take_step table Open 0 at before [ given option at value ] (spelled one value) (map (spelled one) later ++ tail) Open 0
+      (option_step table 0 at option one value (λ none. (empty none).0) is good)
+    ∙ scan_values table option (at + 1) one later (before ++ [ given option at value ]) tail (λ none. (empty none).1) is good
+    ∙ grind (append_assoc before [ given option at value ] (givens option (at + 1) later))
+
+at_drop : {A : Type 0} (at : ℕ) (all : List A) (it : A) (later : List A) → drop at all ≡ it ∷ later
+    → (get_elem? all at ≡ Some it) × (drop (at + 1) all ≡ later)
+at_drop zero (one ∷ all) it later is = (grind only (is), grind only (is))
+at_drop (suc at) (one ∷ all) it later is = let (found, rest) = at_drop at all it later is in (found, grind only (rest))
+at_drop zero [] it later is = grind only (is)
+at_drop (suc at) [] it later is = grind only (is)
+
+scan_options : (table : table-Table) (option at : ℕ) (options : List table-Opt) (values : List (List (List ℕ)))
+    (before : List scan-Given) (tail : List (List ℕ)) → drop option table.options.now ≡ options → AllFit options values
+    → good_options table option options ≡ true
+    → scan table Open 0 at before (options_written options values ++ tail)
+      ≡ scan table Open 0 (at + length (options_written options values)) (before ++ from_options option at options values) tail
+unfolding AllFit good_options options_written from_options
+scan_options table option at [] [] before tail _ _ _ = grind (append-nil before)
+scan_options table option at (one ∷ later) (values ∷ rest) before tail is (fits, fit) good =
+    let here = at_drop option table.options.now one later is in
+    let goods = both_are (cond one.positional (both (eqb (length table.commands.now) 0) (good_position (Some one) later))
+          (good_named table option one)) (good_options table (option + 1) later) good in
+    either_way one.positional
+      (λ positional. grind only (positional, scan_options table (option + 1) at later rest before tail here.1 fit goods.1))
+      (λ positional.
+        grind (positional, lengths
+          , append_assoc (map (spelled one) values) (options_written later rest) tail
+          , append_assoc before (givens option at values) (from_options (option + 1) (at + length values) later rest)
+          , scan_values table option at one values before (options_written later rest ++ tail)
+              (fits_empty one.takes values fits) here.0 (grind only (goods.0, positional))
+          , scan_options table (option + 1) (at + length values) later rest (before ++ givens option at values) tail here.1 fit
+              goods.1))
+scan_options table option at [] (_ ∷ _) before tail _ fit _ = absurd fit
+scan_options table option at (_ ∷ _) [] before tail _ fit _ = absurd fit
+
+none_words : (option at : ℕ) (options : List table-Opt) (values : List (List (List ℕ))) → none_later false options ≡ true
+    → (words options values ≡ []) × (from_words option at options values ≡ [])
+unfolding none_later words from_words
+none_words option at [] _ _ = (refl, refl)
+none_words option at (_ ∷ _) [] _ = (refl, refl)
+none_words option at (one ∷ later) (_ ∷ rest) none =
+    either_way one.positional (λ is. absurd (grind only (is, none)))
+      (λ is. let (first, second) = none_words (option + 1) at later rest (grind only (is, none)) in
+        (grind only (is, first), grind only (is, second)))
+
+abbrev line : List scan-Given → Result scan-Line table-Problem
+line given = Ok (record { given = given; command = None })
+
+word_step : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (text : List ℕ)
+    → find_slot table.options.now slot 0 ≡ Some option → get_elem? table.options.now option ≡ Some one
+    → word table Words slot at text ≡ On [ given option at text ] Words (cond (takes_many (Some one)) slot (slot + 1))
+word_step table option slot at one text found is = grind (found, is)
+
+scan_many : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (values : List (List ℕ)) (before : List scan-Given)
+    → find_slot table.options.now slot 0 ≡ Some option → get_elem? table.options.now option ≡ Some one → one.takes ≡ Many
+    → scan table Words slot at before values ≡ line (before ++ givens option at values)
+unfolding scan givens
+scan_many table option slot at one [] before found is many = grind (append-nil before)
+scan_many table option slot at one (value ∷ later) before found is many =
+    take_step table Words slot at before [ given option at value ] value later Words slot
+      (grind (word_step table option slot at one value found is, many))
+    ∙ scan_many table option slot (at + 1) one later (before ++ [ given option at value ]) found is many
+    ∙ grind (append_assoc before [ given option at value ] (givens option (at + 1) later))
+
+-- One positional argument, by what its option takes. The ones after it are read by `after`.
+scan_word : (table : table-Table) (option slot at : ℕ) (one : table-Opt) (later : List table-Opt) (values : List (List ℕ))
+    (rest : List (List (List ℕ))) (before : List scan-Given) (takes : table-Takes) → one.takes ≡ takes
+    → get_elem? table.options.now option ≡ Some one → find_slot table.options.now slot 0 ≡ Some option
+    → Fits takes values → good_position (Some one) later ≡ true
+    → ((at : ℕ) (before : List scan-Given)
+        → scan table Words (slot + 1) at before (words later rest) ≡ line (before ++ from_words (option + 1) at later rest))
+    → scan table Words slot at before (values ++ words later rest)
+      ≡ line (before ++ (givens option at values ++ from_words (option + 1) (at + length values) later rest))
+unfolding givens scan
+scan_word table option slot at one later values rest before Nothing takes is found fits good after = absurd (grind only (takes, good))
+scan_word table option slot at one later values rest before One takes is found (value, only) good after =
+    subst (λ values. scan table Words slot at before (values ++ words later rest)
+        ≡ line (before ++ (givens option at values ++ from_words (option + 1) (at + length values) later rest))) (sym only)
+      (take_step table Words slot at before [ given option at value ] value (words later rest) Words (slot + 1)
+          (grind (word_step table option slot at one value found is, takes))
+        ∙ after (at + 1) (before ++ [ given option at value ])
+        ∙ grind (append_assoc before [ given option at value ] (from_words (option + 1) (at + 1) later rest)))
+scan_word table option slot at one later values rest before Maybe takes is found (inl only) good after =
+    let (first, second) = none_words (option + 1) at later rest (grind only (takes, good)) in
+    grind (only, first, second, append-nil before)
+scan_word table option slot at one later values rest before Maybe takes is found (inr (value, only)) good after =
+    let (first, second) = none_words (option + 1) (at + 1) later rest (grind only (takes, good)) in
+    grind (only, first, second, take_step table Words slot at before [ given option at value ] value [] Words (slot + 1)
+          (grind (word_step table option slot at one value found is, takes)))
+scan_word table option slot at one later values rest before Many takes is found _ good after =
+    let (first, second) = none_words (option + 1) (at + length values) later rest (grind only (takes, good)) in
+    grind (first, second, append-nil values, append-nil (givens option at values)
+      , scan_many table option slot at one values before found is takes)
+
+scan_words : (table : table-Table) (option slot at : ℕ) (options : List table-Opt) (values : List (List (List ℕ)))
+    (before : List scan-Given) → drop option table.options.now ≡ options
+    → ((more : ℕ) → find_slot table.options.now (slot + more) 0 ≡ find_slot options more option) → AllFit options values
+    → good_options table option options ≡ true
+    → scan table Words slot at before (words options values) ≡ line (before ++ from_words option at options values)
+unfolding AllFit good_options words from_words scan find_slot
+scan_words table option slot at [] [] before _ _ _ _ = grind (append-nil before)
+scan_words table option slot at (one ∷ later) (values ∷ rest) before is slots (fits, fit) good =
+    let here = at_drop option table.options.now one later is in
+    let goods = both_are (cond one.positional (both (eqb (length table.commands.now) 0) (good_position (Some one) later))
+          (good_named table option one)) (good_options table (option + 1) later) good in
+    either_way one.positional
+      (λ positional.
+        grind only (positional, scan_word table option slot at one later values rest before one.takes refl here.0
+          (grind (slots 0, positional)) fits
+          (both_are (eqb (length table.commands.now) 0) (good_position (Some one) later) (grind only (goods.0, positional))).1
+          (λ at before. scan_words table (option + 1) (slot + 1) at later rest before here.1
+            (λ more. grind (slots (suc more), positional)) fit goods.1)))
+      (λ positional. grind only (positional, scan_words table (option + 1) slot at later rest before here.1
+        (λ more. grind only (slots more, positional)) fit goods.1))
+scan_words table option slot at [] (_ ∷ _) before _ _ fit _ = absurd fit
+scan_words table option slot at (_ ∷ _) [] before _ _ fit _ = absurd fit
+
+scan_marked : (table : table-Table) (at : ℕ) (values : List (List (List ℕ))) (before : List scan-Given)
+    → AllFit table.options.now values → good_options table 0 table.options.now ≡ true
+    → (slot_at : ℕ) × (scan table Open 0 at before (after_mark (words table.options.now values))
+        ≡ line (before ++ from_words 0 slot_at table.options.now values))
+unfolding scan
+scan_marked table at values before fit good = by (words table.options.now values) refl where
+  all : (at : ℕ) → scan table Words 0 at before (words table.options.now values)
+      ≡ line (before ++ from_words 0 at table.options.now values)
+  all at = scan_words table 0 0 at table.options.now values before refl (λ _. grind) fit good
+  by : (written : List (List ℕ)) → words table.options.now values ≡ written
+      → (slot_at : ℕ) × (scan table Open 0 at before (after_mark written)
+          ≡ line (before ++ from_words 0 slot_at table.options.now values))
+  by [] is = (at, grind only (all at, is))
+  by (word ∷ later) is = (at + 1,
+      take_step table Open 0 at before [] [ b'-', b'-' ] (word ∷ later) Words 0 refl
+      ∙ grind only (all (at + 1), is, append-nil before))
+
+no_words : (table : table-Table) (option at : ℕ) (options : List table-Opt) (values : List (List (List ℕ)))
+    → 0 < length table.commands.now → good_options table option options ≡ true
+    → (words options values ≡ []) × (from_words option at options values ≡ [])
+unfolding good_options words from_words
+no_words table option at [] _ _ _ = (refl, refl)
+no_words table option at (_ ∷ _) [] _ _ = (refl, refl)
+no_words table option at (one ∷ later) (_ ∷ rest) some good =
+    either_way one.positional (λ is. absurd (grind (is, good, some)))
+      (λ is. let (first, second) = no_words table (option + 1) at later rest some (grind (good)) in
+        (grind only (is, first), grind only (is, second)))
+
+pub command_found : (all : List table-Named) (at : ℕ) (commands : List table-Named) (command : ℕ)
+    → good_commands all at commands ≡ true → command < length commands
+    → (dashed (command_name commands command) ≡ false) × (find_command all (command_name commands command) 0 ≡ Some (at + command))
+unfolding good_commands
+command_found all at (one ∷ later) zero good _ = found (find_command all one.name.now 0) (grind (good)) where
+  found : (it : Option ℕ) → both (not (dashed one.name.now)) (leads it at) ≡ true
+      → (dashed one.name.now ≡ false) × (it ≡ Some (at + 0))
+  found (Some it) is = (grind (is), grind (is))
+  found None is = absurd (grind (is))
+command_found all at (one ∷ later) (suc command) good inside =
+    let (first, second) = command_found all (at + 1) later command (grind (good)) (omega (inside)) in (first, grind (second))
+command_found all at [] command good inside = absurd (omega (inside))
+
+enter_step : (table : table-Table) (slot at command : ℕ) (name : List ℕ) → 0 < length table.commands.now → dashed name ≡ false
+    → find_command table.commands.now name 0 ≡ Some command → open_step table slot at name ≡ Enter command
+enter_step table slot at command [] some plain found = grind (some, found)
+enter_step table slot at command (_ ∷ []) some plain found = grind (some, found)
+enter_step table slot at command (_ ∷ _ ∷ _) some plain found = grind (some, plain, found)
+
+scan_command : (table : table-Table) (at command : ℕ) (name : List ℕ) (own : List (List ℕ)) (before : List scan-Given)
+    → 0 < length table.commands.now → dashed name ≡ false → find_command table.commands.now name 0 ≡ Some command
+    → scan table Open 0 at before (name ∷ own) ≡ Ok (record { given = before; command = Some (command, at) })
+unfolding scan
+scan_command table at command name own before some plain found = grind only (enter_step table 0 at command name some plain found)
+
+drop_none : {A : Type 0} (at : ℕ) → drop {A = A} at [] ≡ []
+drop_none zero = refl
+drop_none (suc at) = refl
+
+drop_drop : {A : Type 0} (first second : ℕ) (all : List A) → drop (first + second) all ≡ drop second (drop first all)
+drop_drop zero second all = grind
+drop_drop (suc first) second (_ ∷ later) = grind only (drop_drop first second later)
+drop_drop (suc first) second [] = drop_none (suc first + second) ∙ sym (drop_none second)
+
+command_same : (command other : ℕ) (name other_name : List ℕ) (own its : List (List ℕ)) (commands : List table-Named)
+    → name ∷ own ≡ other_name ∷ its → find_command commands name 0 ≡ Some command
+    → find_command commands other_name 0 ≡ Some (0 + other) → command ≡ other
+command_same command other name other_name own its commands is found other_found = grind (is, found, other_found)
+
+inside_args : (args : List (List ℕ)) (from : ℕ) (options : List (List ℕ)) (name : List ℕ) (own : List (List ℕ))
+    → drop from args ≡ options ++ name ∷ own → from + length options < length args
+inside_args args from options name own is = grind (lengths, ap length is)
+
+rest_args : (args : List (List ℕ)) (from : ℕ) (options : List (List ℕ)) (name : List ℕ) (own : List (List ℕ))
+    → drop from args ≡ options ++ name ∷ own → drop (from + length options + 1) args ≡ own
+rest_args args from options name own is =
+    ap (λ at. drop at args) (omega) ∙ drop_drop from (length options + 1) args ∙ ap (drop (length options + 1)) is
+    ∙ drop_past options name own
+
+-- The whole theorem about `scan`: the line that was written is read as what it was written from.
+pub scan_back : (table : table-Table) (parts : write-Parts) (args : List (List ℕ)) (from : ℕ) → is_good table ≡ true
+    → AllFit table.options.now parts.values → IsCommand table.commands.now parts.command
+    → drop from args ≡ written table parts
+    → (line : scan-Line) × (scan table Open 0 from [] (drop from args) ≡ Ok line) × Given 0 line.given parts.values
+      × CommandIs (record { table = table; line = line; args = record { now = args } }) parts.command
+scan_back table parts args from good fit (inl none) are =
+    let goods = both_are (good_options table 0 table.options.now) (good_commands table.commands.now 0 table.commands.now) good in
+    let options = options_written table.options.now parts.values in
+    let first = from_options 0 from table.options.now parts.values in
+    let (slot_at, read) = scan_marked table (from + length options) parts.values first fit goods.0 in
+    ( record { given = first ++ from_words 0 slot_at table.options.now parts.values; command = None }
+    , grind only (are, none, read, append-nil (after_mark (words table.options.now parts.values))
+        , scan_options table 0 from table.options.now parts.values [] (after_mark (words table.options.now parts.values)) refl fit
+            goods.0)
+    , given_all 0 from slot_at table.options.now parts.values fit _ (λ wanted _.
+        pick_both wanted first (from_words 0 slot_at table.options.now parts.values))
+    , ((λ _. refl), λ command own _ is. absurd (grind only (is, none))) )
+scan_back table parts args from good fit (inr (command, own, inside, is)) are =
+    let goods = both_are (good_options table 0 table.options.now) (good_commands table.commands.now 0 table.commands.now) good in
+    let options = options_written table.options.now parts.values in
+    let first = from_options 0 from table.options.now parts.values in
+    let name = command_name table.commands.now command in
+    let some : 0 < length table.commands.now = omega (inside) in
+    let (no_word, no_given) = no_words table 0 0 table.options.now parts.values some goods.0 in
+    let (plain, first_found) = command_found table.commands.now 0 table.commands.now command goods.1 inside in
+    let found : find_command table.commands.now name 0 ≡ Some command = first_found ∙ ap Some (omega) in
+    let same : drop from args ≡ options ++ name ∷ own = grind only (are, is, no_word) in
+    ( record { given = first; command = Some (command, from + length options) }
+    , grind only (same
+        , scan_options table 0 from table.options.now parts.values [] (name ∷ own) refl fit goods.0
+        , scan_command table (from + length options) command name own first some plain found)
+    , given_all 0 from 0 table.options.now parts.values fit _ (λ wanted _.
+        grind only (ap (pick wanted) no_given, pick_nothing wanted, append-nil (pick wanted first)))
+    , ((λ none. absurd (grind only (is, none))), λ other its other_inside other_is.
+        let (_, other_found) = command_found table.commands.now 0 table.commands.now other goods.1 other_inside in
+        ( from + length options
+        , grind only (command_same command other name (command_name table.commands.now other) own its table.commands.now
+              (sym is ∙ other_is) found other_found)
+        , inside_args args from options name own same
+        , rest_args args from options name own same ∙ grind only (is, other_is) )) )

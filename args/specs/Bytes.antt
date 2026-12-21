@@ -1,0 +1,26 @@
+-- Small functions on bytes.
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use ℕ
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+
+unfoldable pub same : List ℕ → List ℕ → Bool
+same [] [] = true
+same (a ∷ one) (b ∷ other) = cond (eqb a b) (same one other) false
+same [] (_ ∷ _) = false
+same (_ ∷ _) [] = false
+
+-- Where the first `=` is, or the length if there is none.
+unfoldable pub equals_sign : List ℕ → ℕ
+equals_sign [] = 0
+equals_sign (a ∷ later) = cond (eqb a b'=') 0 (suc (equals_sign later))
+
+-- Whether a text starts with a dash and has more after it.
+abbrev pub dashed : List ℕ → Bool
+dashed (a ∷ _ ∷ _) = eqb a b'-'
+dashed _ = false
+
+abbrev pub is_empty : List ℕ → Bool
+is_empty [] = true
+is_empty (_ ∷ _) = false

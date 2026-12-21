@@ -1,0 +1,40 @@
+-- The standard form of a command line.
+from Rattle.args.specs.Bytes use is_empty
+from Rattle.args.types use Nothing, table-Named, table-Opt, table-Table, write-Parts
+from RattleGenerated.Prelude use None, Option, Some, ℕ
+from native.List use get_elem?
+from std.Bool use cond
+from std.List use List, [], map, ◌++◌, ◌∷◌
+
+-- `--name=value`, or `--name` for a flag. An option with only a letter is `-n=value`, or `-n`.
+abbrev pub spelled : table-Opt → (value : List ℕ) → List ℕ
+spelled option value =
+    b'-' ∷ (cond (is_empty option.long.now) [ option.short ] (b'-' ∷ option.long.now)
+      ++ elim option.takes [ Nothing ↦ [] | _ ↦ b'=' ∷ value ])
+
+unfoldable pub options_written : List table-Opt → List (List (List ℕ)) → List (List ℕ)
+options_written (option ∷ later) (values ∷ rest) =
+    cond option.positional [] (map (spelled option) values) ++ options_written later rest
+options_written [] _ = []
+options_written (_ ∷ _) [] = []
+
+unfoldable pub words : List table-Opt → List (List (List ℕ)) → List (List ℕ)
+words (option ∷ later) (values ∷ rest) = cond option.positional values [] ++ words later rest
+words [] _ = []
+words (_ ∷ _) [] = []
+
+abbrev pub after_mark : List (List ℕ) → List (List ℕ)
+after_mark [] = []
+after_mark (word ∷ later) = [ b'-', b'-' ] ∷ word ∷ later
+
+abbrev pub name_of : Option table-Named → List ℕ
+name_of (Some command) = command.name.now
+name_of None = []
+
+abbrev pub command_name : List table-Named → ℕ → List ℕ
+command_name commands command = name_of (get_elem? commands command)
+
+abbrev pub written : table-Table → write-Parts → List (List ℕ)
+written table parts =
+    options_written table.options.now parts.values
+      ++ (after_mark (words table.options.now parts.values) ++ parts.command)

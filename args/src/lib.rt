@@ -1,0 +1,14 @@
+//! Reads a program's arguments into a struct that describes them.
+
+#![targets("x86_64-linux")]
+#![total]
+#![never_panics]
+
+mod bytes;
+mod check;
+pub mod field;
+pub mod scan;
+pub mod shape;
+pub mod table;
+pub mod value;
+pub mod write;

@@ -1,0 +1,119 @@
+//! What an option's value can be.
+
+ghost { from Rattle.args.specs.Values use ReadsInteger, ReadsNatural, ReadsText, ShowsInteger, ShowsNatural, ShowsText };
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::str::{self, FromStr};
+use std::string::{String, ToString};
+use std::vec::Vec;
+
+/// A type that an option's value can have. A type of yours needs only the two functions.
+///
+/// To have its round trip proved, its impl also says what they do. That is optional.
+pub trait Value: Drop {
+    /// Holds of a text and what `read` may make of it.
+    ghost reads: { List ℕ → Option Self → Type 0 } = { λ _ _. ⊤ };
+    /// Holds of a value and what `show` may write for it.
+    ghost shows: { Self → List ℕ → Type 0 } = { λ _ _. ⊤ };
+
+    /// The value that this text stands for. It needn't be UTF-8.
+    fn read(text: &[u8]) -> Option<Self>
+        ensures { reads text.now result };
+
+    /// A text that stands for the value.
+    fn show(self) -> Vec<u8>
+        ensures { shows self result };
+}
+
+impl Value for String {
+    ghost reads = { ReadsText };
+    ghost shows = { ShowsText };
+
+    fn read(text: &[u8]) -> Option<String> {
+        match str::from_utf8(text) {
+            Ok(text) => Some(String::from(text)),
+            Err(_) => None,
+        }
+    }
+
+    fn show(self) -> Vec<u8> {
+        let _ = self.as_bytes();
+        self.into_bytes()
+    }
+}
+
+impl Value for OsString {
+    ghost reads = { λ text result. result ≡ Some text };
+    ghost shows = { λ value text. text ≡ value };
+
+    fn read(text: &[u8]) -> Option<OsString> {
+        Some(OsString::from_vec(text.to_vec()))
+    }
+
+    fn show(self) -> Vec<u8> {
+        self.into_vec()
+    }
+}
+
+impl Value for PathBuf {
+    ghost reads = { λ text result. result ≡ Some (record { bytes = text }) };
+    ghost shows = { λ value text. text ≡ value.bytes };
+
+    fn read(text: &[u8]) -> Option<PathBuf> {
+        Some(PathBuf::from(OsString::from_vec(text.to_vec())))
+    }
+
+    fn show(self) -> Vec<u8> {
+        self.into_os_string().into_vec()
+    }
+}
+
+macro_rules! naturals {
+    ($($integer:ty, $most:literal;)*) => {$(
+        impl Value for $integer {
+            ghost reads = { ReadsNatural $most };
+            ghost shows = { ShowsNatural $most };
+
+            fn read(text: &[u8]) -> Option<$integer> {
+                match str::from_utf8(text) {
+                    Ok(text) => match <$integer>::from_str(text) {
+                        Ok(number) => Some(number),
+                        Err(_) => None,
+                    },
+                    Err(_) => None,
+                }
+            }
+
+            fn show(self) -> Vec<u8> {
+                self.to_string().into_bytes()
+            }
+        }
+    )*};
+}
+
+macro_rules! integers {
+    ($($integer:ty, $most:literal;)*) => {$(
+        impl Value for $integer {
+            ghost reads = { ReadsInteger $most };
+            ghost shows = { ShowsInteger $most };
+
+            fn read(text: &[u8]) -> Option<$integer> {
+                match str::from_utf8(text) {
+                    Ok(text) => match <$integer>::from_str(text) {
+                        Ok(number) => Some(number),
+                        Err(_) => None,
+                    },
+                    Err(_) => None,
+                }
+            }
+
+            fn show(self) -> Vec<u8> {
+                self.to_string().into_bytes()
+            }
+        }
+    )*};
+}
+
+naturals! { u8, 255; u16, 65535; u32, 4294967295; u64, 18446744073709551615; usize, 18446744073709551615; }
+integers! { i8, 127; i16, 32767; i32, 2147483647; i64, 9223372036854775807; isize, 9223372036854775807; }

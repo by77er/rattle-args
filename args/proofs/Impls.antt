@@ -1,0 +1,78 @@
+-- The laws of the round trip, for each impl.
+from Rattle.args.crate.declarations use
+    field-Field-Members, shape-Args-Members, shape-Cases-Members, shape-Commands-Members, shape-Fields-Members, value-Value-Members
+from Rattle.args.specs.Fields use
+    Back, GathersFlag, GathersMany, GathersMaybe, GathersOne, IsSound, ScattersFlag, ScattersMany, ScattersMaybe, ScattersOne
+from Rattle.args.specs.Lemmas.OfCommands use case_back, level_back, maybe_sub_back, sub_back
+from Rattle.args.specs.Lemmas.OfFields use flag_back, many_back, maybe_back, one_back
+from Rattle.args.specs.Lemmas.OfShapes use end_back, pair_back
+from Rattle.args.specs.Shapes use
+    CaseReads, CaseWrites, CasesBack, EndFits, FieldsBack, IsSame, LevelIsSound, MaybeSubGathers, MaybeSubScatters, PairGathers,
+    PairScatters, Reads, SubGathers, SubScatters, Writes, no_parts, no_table, one_more, pair_fits, stop, sub_fits
+from Rattle.args.types use BadTable, Later, Many, Maybe, Nothing, One, This, shape-NoCase
+from Rattle.core.crate.declarations use ops-Drop-Members
+from RattleGenerated.Prelude use Err, Ok, ◌≡◌, ⊤
+from native.Bool use eqb
+
+pub field-impl-Field-for-bool-back {𝓁} : Back Nothing GathersFlag ScattersFlag ⊤
+field-impl-Field-for-bool-back = flag_back
+
+pub field-impl-Field-for-T-back {𝓁} : (T : Type 0) (T-Drop : ops-Drop-Members {𝓁, 𝓁} T) (T-Value : value-Value-Members T T-Drop)
+    → Back One (GathersOne T-Value.reads) (ScattersOne T-Value.shows) (IsSound T-Value.shows T-Value.reads)
+field-impl-Field-for-T-back T _ it = one_back it.reads it.shows
+
+pub field-impl-Field-for-Option-T-back {𝓁} : (T : Type 0) (T-Drop : ops-Drop-Members {𝓁, 𝓁} T) (T-Value : value-Value-Members T T-Drop)
+    → Back Maybe (GathersMaybe T-Value.reads) (ScattersMaybe T-Value.shows) (IsSound T-Value.shows T-Value.reads)
+field-impl-Field-for-Option-T-back T _ it = maybe_back it.reads it.shows
+
+pub field-impl-Field-for-Vec-T-back {𝓁} : (T : Type 0) (T-Drop : ops-Drop-Members {𝓁, 𝓁} T) (T-Value : value-Value-Members T T-Drop)
+    → Back Many (GathersMany T-Value.reads) (ScattersMany T-Value.shows) (IsSound T-Value.shows T-Value.reads)
+field-impl-Field-for-Vec-T-back T _ it = many_back it.reads it.shows
+
+pub shape-impl-Fields-for-back {𝓁} : FieldsBack EndFits (λ _ _ result. result ≡ Ok tt) (λ _ _ parts. parts ≡ no_parts) ⊤
+shape-impl-Fields-for-back = end_back
+
+pub shape-impl-Fields-for-F-R-back {𝓁} : (F R : Type 0) (F-Drop : ops-Drop-Members {𝓁, 𝓁} F) (F-Field : field-Field-Members F F-Drop)
+    (R-Drop : ops-Drop-Members {𝓁, 𝓁} R) (R-Fields : shape-Fields-Members R R-Drop)
+    → FieldsBack (pair_fits F-Field.takes_as R-Fields.fits_as) (PairGathers F-Field.gathers R-Fields.gathers)
+        (PairScatters F-Field.scatters R-Fields.scatters) (F-Field.is_sound × R-Fields.is_sound)
+shape-impl-Fields-for-F-R-back F R _ f _ r =
+    pair_back f.takes_as f.gathers f.scatters f.is_sound f.back r.fits_as r.gathers r.scatters r.is_sound r.back
+
+pub shape-impl-Fields-for-Sub-C-back {𝓁} : (C C-Cases : Type 0) (C-Drop : ops-Drop-Members {𝓁, 𝓁} C)
+    (C-Cases-Drop : ops-Drop-Members {𝓁, 𝓁} C-Cases) (C-Cases-Cases : shape-Cases-Members C-Cases C-Cases-Drop)
+    (C-Commands : shape-Commands-Members C C-Cases C-Drop C-Cases-Drop C-Cases-Cases)
+    → FieldsBack (sub_fits C-Cases-Cases.counts) (SubGathers C-Cases-Cases.reads C-Commands.joins)
+        (SubScatters C-Cases-Cases.writes C-Commands.splits)
+        (IsSame C-Commands.splits C-Commands.joins × C-Cases-Cases.is_sound)
+shape-impl-Fields-for-Sub-C-back C C-Cases _ _ cases c =
+    sub_back cases.reads c.joins cases.writes c.splits cases.counts cases.is_sound cases.back
+
+pub shape-impl-Fields-for-MaybeSub-C-back {𝓁} : (C C-Cases : Type 0) (C-Drop : ops-Drop-Members {𝓁, 𝓁} C)
+    (C-Cases-Drop : ops-Drop-Members {𝓁, 𝓁} C-Cases) (C-Cases-Cases : shape-Cases-Members C-Cases C-Cases-Drop)
+    (C-Commands : shape-Commands-Members C C-Cases C-Drop C-Cases-Drop C-Cases-Cases)
+    → FieldsBack (sub_fits C-Cases-Cases.counts) (MaybeSubGathers C-Cases-Cases.reads C-Commands.joins)
+        (MaybeSubScatters C-Cases-Cases.writes C-Commands.splits)
+        (IsSame C-Commands.splits C-Commands.joins × C-Cases-Cases.is_sound)
+shape-impl-Fields-for-MaybeSub-C-back C C-Cases _ _ cases c =
+    maybe_sub_back cases.reads c.joins cases.writes c.splits cases.counts cases.is_sound cases.back
+
+pub shape-impl-Cases-for-NoCase-back : CasesBack {Self = shape-NoCase} (λ count. eqb count 0)
+    (λ _ _ _ result. result ≡ Err (stop BadTable no_table)) (λ _ _ _. ⊥) ⊤
+shape-impl-Cases-for-NoCase-back _ _ _ never _ = absurd never
+
+pub shape-impl-Cases-for-Case-A-R-back {𝓁} : (A R A-Fields : Type 0) (A-Drop : ops-Drop-Members {𝓁, 𝓁} A)
+    (A-Fields-Drop : ops-Drop-Members {𝓁, 𝓁} A-Fields) (A-Fields-Fields : shape-Fields-Members A-Fields A-Fields-Drop)
+    (A-Args : shape-Args-Members A A-Fields A-Drop A-Fields-Drop A-Fields-Fields) (R-Drop : ops-Drop-Members {𝓁, 𝓁} R)
+    (R-Cases : shape-Cases-Members R R-Drop)
+    → CasesBack (one_more R-Cases.counts)
+        (CaseReads This Later (Reads A-Args.TABLE A-Fields-Fields.fits_as A-Fields-Fields.gathers A-Args.joins) R-Cases.reads)
+        (CaseWrites This Later (λ own it. Writes A-Args.TABLE A-Fields-Fields.scatters A-Args.splits it own) R-Cases.writes)
+        (LevelIsSound A-Args.TABLE A-Fields-Fields.fits_as A-Fields-Fields.is_sound A-Args.splits A-Args.joins
+          × R-Cases.is_sound)
+shape-impl-Cases-for-Case-A-R-back A R _ _ _ fields a _ r =
+    case_back This Later (Reads a.TABLE fields.fits_as fields.gathers a.joins)
+      (λ own it. Writes a.TABLE fields.scatters a.splits it own)
+      (LevelIsSound a.TABLE fields.fits_as fields.is_sound a.splits a.joins)
+      (level_back a.TABLE fields.fits_as fields.gathers fields.scatters fields.is_sound fields.back a.splits a.joins)
+      r.counts r.reads r.writes r.is_sound r.back

@@ -1,0 +1,205 @@
+-- The round trip of a whole level, and of a subcommand in it.
+from Prim.Native.Nat use suc, zero
+from Rattle.args.specs.Lemmas.OfNames use names_it
+from Rattle.args.specs.Lemmas.OfScan use scan_back
+from Rattle.args.specs.Lemmas.OfShapes use both_are, chosen, end_fits
+from Rattle.args.specs.Shapes use
+    AllFit, CaseReads, CaseWrites, CasesBack, CommandIs, FieldsBack, Given, IsCommand, IsSame, LevelIsSound, MaybeSubGathers,
+    MaybeSubScatters, PartsBack, Reads, ReadsCommand, SubGathers, SubScatters, Writes, no_parts, one_more, stop, sub_fits
+from Rattle.args.specs.Grammar use scan
+from Rattle.args.specs.Tables use both, is_good
+from Rattle.args.specs.Writing use command_name, written
+from Rattle.args.types use MissingCommand, Open, scan-Line, shape-Level, shape-Stop, table-Named, table-Opt, table-Problem, table-Table, write-Parts
+from RattleOwnership.References use RefValue
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ⊤
+from native.Bool use eqb, ltb
+from native.List use drop, get_elem?, length, lengths
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌
+
+-- What follows reading the fields.
+joined : {Self Fields : Type 0} (splits : Self → Fields → Type 0) (joins : Fields → Self → Type 0) → IsSame splits joins
+    → (self : Self) (fields : Fields) → splits self fields → (read : Result Fields shape-Stop) → read ≡ Ok fields
+    → (result : Result Self shape-Stop)
+    → elim read [ Err problem ↦ result ≡ Err problem | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self) ]
+    → result ≡ Ok self
+joined splits joins same self fields split (Ok it) read result (other, join, is) =
+    is ∙ ap Ok (same self fields other split (subst (λ it. joins it other) (grind only (read)) join))
+joined splits joins same self fields split (Err _) read result _ = grind only (read)
+
+read_line : {Self Fields : Type 0} (table : table-Table) (gathers : ℕ → shape-Level → Result Fields shape-Stop → Type 0)
+    (joins : Fields → Self → Type 0) (args : List (List ℕ)) (result : Result Self shape-Stop) (line : scan-Line)
+    (read : Result scan-Line table-Problem) → read ≡ Ok line
+    → elim read [
+        | Err problem ↦ result ≡ Err (stop problem table)
+        | Ok line ↦ (fields : Result Fields shape-Stop)
+            × gathers 0 (record { table = table; line = line; args = record { now = args } }) fields
+            × elim fields [
+                | Err problem ↦ result ≡ Err problem
+                | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
+              ]
+      ]
+    → (fields : Result Fields shape-Stop)
+        × gathers 0 (record { table = table; line = line; args = record { now = args } }) fields
+        × elim fields [
+            | Err problem ↦ result ≡ Err problem
+            | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
+          ]
+read_line {Self} {Fields} table gathers joins args result line read is it =
+    subst (λ read. elim read [
+        | Err problem ↦ result ≡ Err (stop problem table)
+        | Ok line ↦ (fields : Result Fields shape-Stop)
+            × gathers 0 (record { table = table; line = line; args = record { now = args } }) fields
+            × elim fields [
+                | Err problem ↦ result ≡ Err problem
+                | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
+              ]
+      ]) is it
+
+-- Options written as arguments, and read again, are the same options.
+pub level_back : {Self Fields : Type 0} (table : table-Table) (fits : ℕ → table-Table → Bool)
+    (gathers : ℕ → shape-Level → Result Fields shape-Stop → Type 0) (scatters : table-Table → Fields → write-Parts → Type 0)
+    (is_sound : Type 0) → FieldsBack fits gathers scatters is_sound
+    → (splits : Self → Fields → Type 0) (joins : Fields → Self → Type 0) → LevelIsSound table fits is_sound splits joins
+    → (self : Self) (own args : List (List ℕ)) (from : ℕ) (result : Result Self shape-Stop)
+    → Writes table scatters splits self own → drop from args ≡ own → Reads table fits gathers joins args from result
+    → result ≡ Ok self
+level_back table fits gathers scatters is_sound back splits joins (goods, sound, same) self own args from result
+  (fields, parts, split, scattered, are) args_are it =
+    let good = both_are (is_good table) (fits 0 table) goods in
+    let (fit, command, parts_back) = back fields table 0 parts scattered good.1 in
+    let (line, scanned, given, command_is) = scan_back table parts args from good.0 fit command (args_are ∙ are) in
+    let (read, gathered, rest) = read_line table gathers joins args result line (scan table Open 0 from [] (drop from args)) scanned
+          (chosen (both (is_good table) (fits 0 table)) goods it) in
+    joined splits joins same self fields split read
+      (parts_back sound (record { table = table; line = line; args = record { now = args } }) read refl given command_is gathered)
+      result rest
+
+-- ---- Subcommands
+
+next_name : (commands : List table-Named) (command : ℕ)
+    → command_name (drop 1 commands) command ≡ command_name commands (suc command)
+next_name [] command = refl
+next_name (_ ∷ _) command = refl
+
+to : {A Both : Type 0} (this : A → Both) (it : Result A shape-Stop) (self : A) → it ≡ Ok self → (result : Result Both shape-Stop)
+    → result ≡ elim it [ Ok self ↦ Ok (this self) | Err problem ↦ Err problem ] → result ≡ Ok (this self)
+to this (Ok it) self is result same = grind only (is, same)
+to this (Err _) self is result same = grind only (is)
+
+not_chosen : {Yes No : Type 0} (test : Bool) → test ≡ false → cond test Yes No → No
+not_chosen false _ it = it
+not_chosen true is _ = grind only (is)
+
+later_read : {A R Both : Type 0} (this : A → Both) (other : R → Both) (reads : List (List ℕ) → ℕ → Result A shape-Stop → Type 0)
+    (later : ℕ → List (List ℕ) → ℕ → Result R shape-Stop → Type 0) (command : ℕ) (args : List (List ℕ)) (from : ℕ)
+    (result : Result Both shape-Stop) → CaseReads this other reads later (suc command) args from result
+    → (it : Result R shape-Stop) × later command args from it
+        × (result ≡ elim it [ Ok self ↦ Ok (other self) | Err problem ↦ Err problem ])
+later_read this other reads later command args from result it =
+    let (read, reading, same) = not_chosen (eqb (suc command) 0) (grind) it in
+    (read, subst (λ case. later case args from read) (omega) reading, same)
+
+pub case_back : {A R Both : Type 0} (this : A → Both) (other : R → Both)
+    (reads : List (List ℕ) → ℕ → Result A shape-Stop → Type 0) (writes : List (List ℕ) → A → Type 0) (is_sound : Type 0)
+    → (is_sound → (self : A) (own args : List (List ℕ)) (from : ℕ) (result : Result A shape-Stop) → writes own self
+        → drop from args ≡ own → reads args from result → result ≡ Ok self)
+    → (counts : ℕ → Bool) (later_reads : ℕ → List (List ℕ) → ℕ → Result R shape-Stop → Type 0)
+    (later_writes : List table-Named → R → List (List ℕ) → Type 0) (later_is_sound : Type 0)
+    → CasesBack counts later_reads later_writes later_is_sound
+    → CasesBack (one_more counts) (CaseReads this other reads later_reads) (CaseWrites this other writes later_writes)
+        (is_sound × later_is_sound)
+case_back this other reads writes is_sound back counts later_reads later_writes later_is_sound later_back
+  self commands written (inl (it, own, is, wrote, are)) many =
+    let some = (both_are (ltb 0 (length commands)) (counts (length commands - 1)) many).0 in
+    (zero, own, grind (some), are, λ sound args from result args_are (read, reading, same).
+      to this read it (back sound.0 it own args from read wrote args_are reading) result same ∙ ap Ok (sym is))
+case_back this other reads writes is_sound back counts later_reads later_writes later_is_sound later_back
+  self commands written (inr (one, is, wrote)) many =
+    let (some, fewer) = both_are (ltb 0 (length commands)) (counts (length commands - 1)) many in
+    let (command, own, inside, are, again) = later_back one (drop 1 commands) written wrote (grind (lengths, fewer)) in
+    ( suc command, own, grind (lengths, inside), are ∙ ap (λ name. name ∷ own) (next_name commands command)
+    , λ sound args from result args_are it.
+        let (read, reading, same) = later_read this other reads later_reads command args from result it in
+        to other read one (again sound.1 args from read args_are reading) result same ∙ ap Ok (sym is) )
+
+mod _ {Self Cases : Type 0} (reads : ℕ → List (List ℕ) → ℕ → Result Cases shape-Stop → Type 0) (joins : Cases → Self → Type 0)
+    (writes : List table-Named → Cases → List (List ℕ) → Type 0) (splits : Self → Cases → Type 0) (counts : ℕ → Bool)
+    (is_sound : Type 0) where
+  read_joined : IsSame splits joins → (level : shape-Level) (command : ℕ) (self : Self) (cases : Cases) → splits self cases
+      → (read : Result Cases shape-Stop) → read ≡ Ok cases → (result : Result Self shape-Stop)
+      → elim read [
+          | Ok it ↦ (self : Self) × joins it self × (result ≡ Ok self)
+          | Err it ↦ (name : RefValue (List ℕ)) × (name.now ≡ command_name level.table.commands.now command)
+              × (result ≡ Err (record { problem = it.problem; table = it.table; path = it.path ++ [ name ] }))
+        ]
+      → result ≡ Ok self
+  read_joined same level command self cases split (Ok it) read result (other, join, is) =
+      is ∙ ap Ok (same self cases other split (subst (λ it. joins it other) (grind only (read)) join))
+  read_joined same level command self cases split (Err _) read result _ = grind only (read)
+
+  -- The part of a subcommand that is there.
+  sub_parts : CasesBack counts reads writes is_sound → (self : Self) (table : table-Table) (option : ℕ) (parts : write-Parts)
+      → SubScatters writes splits table self parts → sub_fits counts option table ≡ true
+      → AllFit (drop option table.options.now) parts.values
+        × ((command : ℕ) × (own : List (List ℕ)) × (command < length table.commands.now)
+          × (parts.command ≡ command_name table.commands.now command ∷ own)
+          × (IsSame splits joins × is_sound → (level : shape-Level) (at : ℕ) (result : Result Self shape-Stop)
+              → level.table ≡ table → at < length level.args.now → drop (at + 1) level.args.now ≡ own
+              → ReadsCommand reads joins level command at result → result ≡ Ok self))
+  unfolding AllFit
+  sub_parts back self table option parts (cases, args, split, wrote, are) fits =
+      let (ends, more) = both_are (eqb option (length table.options.now)) _ fits in
+      let (some, count) = both_are (ltb 0 (length table.commands.now)) (counts (length table.commands.now)) more in
+      let (command, own, inside, is, again) = back cases table.commands.now args wrote count in
+      ( subst (λ parts. AllFit (drop option table.options.now) parts.values) (sym are)
+          (end_fits table.options.now option (grind (ends)))
+      , (command, own, inside, grind only (are, is), λ sound level at result same at_inside rest it.
+          let (read, reading, after) = chosen (ltb at (length level.args.now)) (grind (at_inside)) it in
+          read_joined sound.0 level command self cases split read (again sound.1 level.args.now (at + 1) read rest reading) result
+            after) )
+
+  named_again : (level : shape-Level) (table : table-Table) (parts : write-Parts) (command : ℕ) (own : List (List ℕ))
+      → level.table ≡ table → command < length table.commands.now
+      → parts.command ≡ command_name table.commands.now command ∷ own → CommandIs level parts.command
+      → (at : ℕ) × (level.line.command ≡ Some (command, at)) × (at < length level.args.now)
+          × (drop (at + 1) level.args.now ≡ own)
+  named_again level table parts command own same inside is command_is =
+      command_is.1 command own (grind only (inside, same)) (grind only (is, same))
+
+  pub sub_back : CasesBack counts reads writes is_sound
+      → FieldsBack (sub_fits counts) (SubGathers reads joins) (SubScatters writes splits) (IsSame splits joins × is_sound)
+  sub_back back self table option parts wrote fits =
+      let (fit, (command, own, inside, is, again)) = sub_parts back self table option parts wrote fits in
+      (fit, inr (command, own, inside, is), λ sound level result same given command_is it.
+        let (at, found, at_inside, rest) = named_again level table parts command own same inside is command_is in
+        again sound level at result same at_inside rest
+          (subst (λ found. elim found [
+              | None ↦ result ≡ Err (stop MissingCommand level.table)
+              | Some found ↦ ReadsCommand reads joins level found.0 found.1 result
+            ]) found it))
+
+  pub maybe_sub_back : CasesBack counts reads writes is_sound
+      → FieldsBack (sub_fits counts) (MaybeSubGathers reads joins) (MaybeSubScatters writes splits) (IsSame splits joins × is_sound)
+  maybe_sub_back back (Some self) table option parts wrote fits =
+      let (fit, (command, own, inside, is, again)) = sub_parts back self table option parts wrote fits in
+      (fit, inr (command, own, inside, is), λ sound level result same given command_is it.
+        let (at, found, at_inside, rest) = named_again level table parts command own same inside is command_is in
+        let (one, reading, are) = subst (λ found. elim found [
+              | None ↦ result ≡ Ok None
+              | Some found ↦ (it : Result Self shape-Stop) × ReadsCommand reads joins level found.0 found.1 it
+                  × (result ≡ elim it [ Ok self ↦ Ok (Some self) | Err problem ↦ Err problem ])
+            ]) found it in
+        to Some one self (again sound level at one same at_inside rest reading) result are)
+  maybe_sub_back back None table option parts wrote fits =
+      ( subst (λ parts. AllFit (drop option table.options.now) parts.values) (sym wrote)
+          (end_fits table.options.now option
+            (grind ((both_are (eqb option (length table.options.now)) _ fits).0)))
+      , inl (grind only (wrote))
+      , λ sound level result same given command_is it. subst (λ found. elim found [
+            | None ↦ result ≡ Ok None
+            | Some found ↦ (it : Result Self shape-Stop) × ReadsCommand reads joins level found.0 found.1 it
+                × (result ≡ elim it [ Ok self ↦ Ok (Some self) | Err problem ↦ Err problem ])
+          ]) (command_is.0 (grind only (wrote))) it )

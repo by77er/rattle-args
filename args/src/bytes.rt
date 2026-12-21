@@ -1,0 +1,42 @@
+//! Small functions on bytes.
+
+/// Whether two texts are the same.
+pub fn same(one: &[u8], other: &[u8]) -> bool
+    ensures { result ≡ specs.same one.now other.now }
+{
+    if one.len() != other.len() {
+        return false;
+    }
+    let mut left = one;
+    let mut right = other;
+    while left.len() > 0 && right.len() > 0 {
+        if left[0] != right[0] {
+            return false;
+        }
+        left = &left[1..];
+        right = &right[1..];
+    }
+    true
+}
+
+/// Where the first `=` is, or the length if there is none.
+pub fn equals_sign(text: &[u8]) -> usize
+    ensures { result ≡ specs.equals_sign text.now }
+    ensures within { result ≤ length text.now }
+{
+    let mut at = 0;
+    while at < text.len() {
+        if text[at] == b'=' {
+            return at;
+        }
+        at += 1;
+    }
+    at
+}
+
+/// Whether it starts with a dash and has more after it.
+pub fn dashed(text: &[u8]) -> bool
+    ensures { result ≡ specs.dashed text.now }
+{
+    text.len() > 1 && text[0] == b'-'
+}

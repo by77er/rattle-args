@@ -1,0 +1,68 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Rattle.args.crate.given use
+    bytes-equals_sign-given, bytes-same-given, scan-find_command-given, scan-find_long-given, scan-find_short-given,
+    scan-find_slot-given, scan-letters-given, scan-scan-given
+from Rattle.args.specs.Bytes use equals_sign, same
+from Rattle.args.specs.Grammar use find_command, find_long, find_short, find_slot, letters, scan
+from Rattle.args.types use Open
+from RattleGenerated.Prelude use ◌≡◌, ◌≤◌, ◌+◌, ◌-◌
+from native.List use drop, length
+from std.List use []
+
+abbrev pub bytes-same {𝓁} : bytes-same-given {𝓁, _}
+bytes-same = record {
+  loop-left = λ now. (same now.left.now now.right.now ≡ same now.args.one.now now.args.other.now)
+      × (length now.left.now ≡ length now.right.now);
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub bytes-equals_sign {𝓁} : bytes-equals_sign-given {𝓁, _}
+bytes-equals_sign = record {
+  loop-at = λ now. (now.at + equals_sign (drop now.at now.args.text.now) ≡ equals_sign now.args.text.now)
+      × (now.at ≤ length now.args.text.now);
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub scan-find_long {𝓁} : scan-find_long-given {𝓁, _}
+scan-find_long = record {
+  loop-at = λ now. find_long (drop now.at now.args.options.now) now.args.name.now now.at
+      ≡ find_long now.args.options.now now.args.name.now 0;
+  loop-at-measure = λ now. length now.options - now.at;
+}
+
+abbrev pub scan-find_short {𝓁} : scan-find_short-given {𝓁, _}
+scan-find_short = record {
+  loop-at = λ now. find_short (drop now.at now.args.options.now) now.args.letter now.at
+      ≡ find_short now.args.options.now now.args.letter 0;
+  loop-at-measure = λ now. length now.options - now.at;
+}
+
+abbrev pub scan-find_slot {𝓁} : scan-find_slot-given {𝓁, _}
+scan-find_slot = record {
+  loop-at = λ now. find_slot (drop now.at now.args.options.now) now.left now.at
+      ≡ find_slot now.args.options.now now.args.slot 0;
+  loop-at-measure = λ now. length now.options - now.at;
+}
+
+abbrev pub scan-find_command {𝓁} : scan-find_command-given {𝓁, _}
+scan-find_command = record {
+  loop-at = λ now. find_command (drop now.at now.args.commands.now) now.args.name.now now.at
+      ≡ find_command now.args.commands.now now.args.name.now 0;
+  loop-at-measure = λ now. length now.commands - now.at;
+}
+
+abbrev pub scan-letters {𝓁} : scan-letters-given {𝓁, _}
+scan-letters = record {
+  loop-left = λ now. letters now.args.table.now now.args.slot now.args.at now.given now.left.now
+      ≡ letters now.args.table.now now.args.slot now.args.at [] now.args.text.now;
+  loop-left-measure = λ now. length now.left;
+}
+
+abbrev pub scan-scan {𝓁} : scan-scan-given {𝓁, _}
+scan-scan = record {
+  loop-at = λ now. (scan now.args.table.now now.mode now.slot now.at now.given (drop now.at now.args.args.now)
+        ≡ scan now.args.table.now Open 0 now.args.from [] (drop now.args.from now.args.args.now))
+      × (now.slot ≤ now.at);
+  loop-at-measure = λ now. length now.args-2 - now.at;
+}
