@@ -5,6 +5,8 @@ struct and the subcommands as an enum, much as with Rust's `clap`.
 
 This is a research project. It is unofficial, isn't affiliated with Anthropic, and isn't meant for production.
 
+**Documentation:** [`args`](https://by77er.github.io/rattle-doc/rattle_args/0.1.0/args/), made by [rattle-doc](https://github.com/by77er/rattle-doc): each item's contract and whether it is proved.
+
 ```rust
 use args::{Args, Commands};
 use std::path::PathBuf;
