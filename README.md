@@ -164,9 +164,13 @@ error such as "called from `args::check::two_options_have_the_same_long_name`".
 
 Releases follow [semantic versioning](https://semver.org): the version is in `MODULE.bazel`, and each release has a tag
 `vX.Y.Z` and a GitHub release. While the version is 0.x, a minor release (0.1 → 0.2) may break what uses it, and a patch
-release (0.1.0 → 0.1.1) only fixes. The public API is the public items of `@rattle_args//args` (with its derives and the
+release (0.1.0 → 0.1.1) only fixes. The public API is the public items of `@derive_args//args` (with its derives and the
 attributes they take), the contracts on those items, and the labels of those targets. A contract that asks more of its
 caller, or promises less, is a breaking change. Examples, tests and tools may change in any release.
+
+Version 0.2.0 renames the Bazel module from `rattle_args` to `derive_args`, since another author's parser already has the old
+name. To update, change the name in your `bazel_dep` and your override, and `@rattle_args//args` to `@derive_args//args`. The
+crate is still `args`, so no source file changes.
 
 ## Licence
 
