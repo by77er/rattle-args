@@ -1,4 +1,4 @@
-"""rattle-args: a command-line argument parser, written and proved in Rattle."""
+"""rattle-derive-args: a command-line argument parser, written and proved in Rattle."""
 
 module(name = "derive_args", version = "0.2.0")
 

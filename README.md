@@ -1,4 +1,4 @@
-# rattle-args
+# rattle-derive-args
 
 A command-line argument parser for [Rattle](https://github.com/anthropics/rattle), with proofs. You describe the options as a
 struct and the subcommands as an enum, much as with Rust's `clap`.
@@ -170,7 +170,7 @@ caller, or promises less, is a breaking change. Examples, tests and tools may ch
 
 Version 0.2.0 renames the Bazel module from `rattle_args` to `derive_args`, since another author's parser already has the old
 name. To update, change the name in your `bazel_dep` and your override, and `@rattle_args//args` to `@derive_args//args`. The
-crate is still `args`, so no source file changes.
+crate is still `args`, so no source file changes. The repository is now `rattle-derive-args`, and GitHub sends the old address on.
 
 ## Licence
 
